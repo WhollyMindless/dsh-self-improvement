@@ -42,7 +42,7 @@ async function run() {
     let calls = 0;
     async function invoke(who: Agent | undefined, name: string, args: unknown) {
       const batch = await ctx.tools.execute({ agent: who, signal: new AbortController().signal,
-        calls: [{ type: 'tool-call', id: ToolCallId(`call-${++calls}`), name, arguments: args }] });
+        calls: [{ type: 'tool-call', id: ToolCallId(`call-${++calls}`), name, arguments: JSON.stringify(args) }] });
       return batch.results[0].result.content.filter(p => p.type === 'text').map(p => p.text).join('\n');
     }
     ctx.tools.register({ name: 'read', description: 'Scripted read evidence', parameters: { type: 'object' },
@@ -71,11 +71,9 @@ async function run() {
     for (const [who, visible] of [[second, true], [other, false]] as const) {
       assert.ok((await invoke(who, 'memory_recall', { query: 'Celsius temperature reports' })).includes(globalFact));
       assert.equal((await invoke(who, 'memory_recall', { query: 'azurite cobalt deployment' })).includes(fact), visible);
-      await agentEvents(ctx, who).waterfall('agent/pre-step', {
-        messages: [createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'azurite cobalt deployment' }] })],
-        turn: 1, step: 1, signal: new AbortController().signal,
-        modelSelection: { provider: 'scripted', model: 'scripted' },
-      }, async () => ({ kind: 'continue' }));
+      agentEvents(ctx, who).emit('agent/inbox/claimed', {
+        message: createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'azurite cobalt deployment' }] }), turn: 1,
+      });
       const assembly = await ctx.systemPrompt.assemble({ scope: who });
       assert.equal(assembly.sections.some(s => s.text.includes(fact)), visible);
     }

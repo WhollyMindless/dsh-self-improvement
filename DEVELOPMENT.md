@@ -23,7 +23,7 @@ The engine handles memory decisions; this adapter supplies identity and delivery
 | Tool registration | `ctx.tools.register` | JSON schemas cloned to lossless plain JSON |
 | Tool execution | native executor's `ToolExecution` | Session required; pre-aborted calls rejected |
 | Identity | `agent.id`, `agent.session.header.cwd`, `ctx.sessions.list()` | No fallback to adapter/process directory for an unknown session |
-| Prompt observation | `agent/pre-step` | Only actual user-source text messages |
+| Prompt observation | `agent/inbox/claimed`, joined before context delivery | Only actual user-source text messages; `agent/pre-step` is too late for that request's system assembly |
 | Context | `system-prompt/assemble` | Appends a non-interpolated section; later assembly transforms may change delivery |
 | Evidence | `tools/execute` wrapper | Observes this dispatch result; final-result transformations and native shell metadata need more coverage |
 | Cleanup | Cordis effect disposer | Stops admission, unregisters, joins tracked work, then engine disposal |
@@ -33,6 +33,30 @@ The engine handles memory decisions; this adapter supplies identity and delivery
 The capability declaration deliberately promises only best-effort cooperative
 shutdown and no forced-exit cleanup. Joining this plugin's work does not establish
 that every dsh application profile will await it before exiting.
+
+The first real-agent test exposed a semantic error in the original prototype:
+the loop assembles its system prompt before emitting `agent/pre-step`. Updating
+the engine's prompt query there meant the first request received the memory
+instructions but not the matching fact. Inbox claims occur before assembly. The
+adapter now queues their asynchronous prompt updates per session and awaits that
+queue before asking the engine for context. This preserves synchronous notification
+semantics without sending the request ahead of the update.
+
+Two lifecycle facts constrain the next capture implementation:
+
+- The pinned CLI's
+  [`process-shutdown.ts`](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/apps/cli/src/process-shutdown.ts)
+  enforces a **5,000 ms whole-application shutdown ceiling** and escalates a repeated
+  interrupt immediately. This is an observed host limit, not an adapter timeout.
+  The pinned memory engine defaults its capture request budget to 60,000 ms.
+  We cannot advertise unlimited cleanup merely because Cordis awaits disposers.
+- `agent/turn-stopping` is awaited but is not the final turn boundary. Another
+  listener can steer a second step. The regression test sees two stopping events
+  and one durable `turn/end`. Conversely, `session/event` is a synchronous
+  notification and cannot by itself hold the host open for asynchronous capture.
+
+These are source-verified constraints, with the stopping-event behavior exercised
+through the native loop. There is not yet an install-time CLI lifetime verifier.
 
 Reference documents from the pinned dsh tree:
 
@@ -57,16 +81,32 @@ into a temporary directory, and repeats that scenario under plain Node. This
 guards against checkout-only imports, missing package files, and reliance on a
 global TypeScript loader. SDK peers resolve from the installed dependencies.
 
+`test/fixtures/agent-loop.ts` uses the real agent registry, agent loop, and LLM
+service with a scripted provider. The model requests and tool calls follow dsh's
+normal route. Assertions cover memory tools presented to the model, a gated write
+made by the model, matching memory in the next session's first outgoing request,
+foreign-project isolation, the non-final stopping notification, and disposal
+waiting for an in-flight read. Omitting the adapter's cleanup join was tested as
+a mutation and fails the disposal assertion. The original late prompt hook fails
+the outgoing-request assertion.
+
+`test/agent-loop.test.ts` also runs a second independent public-API host in another
+process: it reads the dsh-written project memory, confirms foreign-project denial,
+and writes a global preference. A fresh real dsh loop then injects that preference.
+This is a shared-store round trip across different host implementations and
+processes; it is not a live OpenCode or Pi integration run.
+
 Test subprocesses isolate engine state and close the engine's process-lifetime
 SQLite lock handles before removing temporary files on Windows. No user store,
 credentials, or live model is involved. CI runs on Windows and Linux.
 
 ## Work remaining before product readiness
 
-1. Run an installed bundle through dsh's real profile loader and agent driver,
-   including any PTC/native-tool modes and outgoing-request context preservation.
-2. Add a reference public-API consumer round trip and native OpenCode/Pi shared-store
-   checks. Current sharing assertions involve two dsh sessions and two repositories.
+1. Run an installed bundle through dsh's real profile loader, including PTC mode
+   and a live provider. Native agent-loop and outgoing-request tests now pass in
+   both the checkout and an independently installed package.
+2. Add native OpenCode/Pi shared-store checks. The independent public-API reference
+   host round trip now passes, including restart and repository isolation.
 3. Bind the transcript and configured model/auth through public dsh services.
    Confirm which awaited event is truly settled: `agent/turn-stopping` can steer
    another step, while `session/event` notification alone is not an awaited capture

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -19,7 +19,8 @@ test('packed adapter installs outside checkout and runs under plain Node', async
     assert.ok(!packed.files.some((f: { path: string }) => /(^|\/)(test|node_modules|\.artifacts)\//.test(f.path)));
     writeFileSync(join(root, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
     npm(['install', '--ignore-scripts', '--no-audit', '--no-fund', join(root, packed.filename),
-      '@deepseek-ai/dsh-tool-executor-native@0.2.2-rc.5'], root);
+      '@deepseek-ai/dsh-tool-executor-native@0.2.2-rc.5', '@deepseek-ai/dsh-agent-loop@0.2.2-rc.5',
+      '@deepseek-ai/dsh-session-projection@0.2.2-rc.5'], root);
     const manifest = JSON.parse(readFileSync(join(root, 'node_modules/@whollymindless/dsh-self-improvement/package.json'), 'utf8'));
     assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
     // Compile only the test driver. The installed adapter loads its TS engine
@@ -28,6 +29,14 @@ test('packed adapter installs outside checkout and runs under plain Node', async
     execFileSync(process.execPath, [join(root, 'scenario.mjs')], {
       cwd: root, timeout: 60_000, stdio: 'pipe',
       env: { ...process.env, DSH_ADAPTER_TEST_ROOT: root, OPENCODE_MEMORY_DIR: join(root, 'memory'),
+        DSH_ADAPTER_MODULE: '@whollymindless/dsh-self-improvement' },
+    });
+    const loopRoot = join(root, 'agent-loop');
+    mkdirSync(loopRoot);
+    await build({ entryPoints: ['test/fixtures/agent-loop.ts'], outfile: join(root, 'agent-loop.mjs'), format: 'esm', platform: 'node', packages: 'external' });
+    execFileSync(process.execPath, [join(root, 'agent-loop.mjs')], {
+      cwd: root, timeout: 60_000, stdio: 'pipe',
+      env: { ...process.env, DSH_ADAPTER_TEST_ROOT: loopRoot, OPENCODE_MEMORY_DIR: join(loopRoot, 'memory'),
         DSH_ADAPTER_MODULE: '@whollymindless/dsh-self-improvement' },
     });
   } finally {

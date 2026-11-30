@@ -4,7 +4,7 @@ An experimental, independently maintained adapter connecting
 [DeepSeek Harness (dsh)](https://github.com/deepseek-ai/deepseek-harness) to
 [opencode-self-improvement](https://github.com/abogartz/opencode-self-improvement).
 
-**Prototype: tools and system-context injection work in native component tests.
+**Prototype: tools and system-context injection work through the real dsh agent loop.
 Automatic capture and compaction integration are not implemented.** This is not
 yet a complete replacement for the OpenCode, Pi, or oh-my-pi integrations.
 Setting `options.autoCapture: true` fails explicitly instead of pretending capture
@@ -47,9 +47,13 @@ npm run check
 npm pack
 ```
 
-`npm run check` compiles the adapter and tests real Cordis/session/system-prompt/
-tool-executor packages. It also installs the packed adapter outside the checkout
-and repeats the native scenario under plain Node, without a global TS loader.
+`npm run check` typechecks both the adapter and its tests, then exercises real
+Cordis/session/system-prompt/tool-executor packages and the real dsh agent loop.
+It asserts what reaches a scripted provider, not just an intermediate prompt.
+It also installs the packed adapter outside the checkout and repeats both native
+scenarios under plain Node, without a global TS loader. A separate public-API host
+reads dsh's project memory and writes a global preference that a restarted dsh
+process injects, while a foreign project cannot read the project memory.
 The tests use temporary memory stores and scripted tool results; no inference
 service or API key is used.
 
@@ -66,16 +70,19 @@ Use **dsh `0.2.2-rc.5`** and an isolated profile and memory store for evaluation
 From the built checkout, dsh's documented bundle installation flow is:
 
 ```sh
+dsh --profile osi-eval --from-default-profile web --dump-config
 dsh plugin --profile osi-eval add ./whollymindless-dsh-self-improvement-0.0.1.tgz
 dsh --profile osi-eval --dump-config
 dsh --profile osi-eval
 ```
 
 The tarball includes `cordis.patch.yml` and `dsh.bundle` metadata so the profile
-loader can activate the plugin. Plain package installation does not itself test a
-full dsh CLI session: the automated coverage currently exercises native components
-and the installed package. Live CLI/model and profile-composition validation are
-still required before recommending this for everyday use.
+loader can activate the plugin. The first command initializes a dedicated profile
+from the shipped web template; run it only when creating/resetting this evaluation
+profile. Plain package installation does not itself test a full dsh CLI session:
+automated coverage exercises native components, the real agent loop, and the
+installed package with a scripted provider. Live-provider and profile-composition
+validation are still required before recommending this for everyday use.
 
 Set `OPENCODE_MEMORY_DIR` before starting dsh to choose the store. For example in
 PowerShell, `$env:OPENCODE_MEMORY_DIR = Join-Path $env:TEMP 'dsh-memory-eval'`.
@@ -108,5 +115,7 @@ dsh plugin --profile osi-eval remove @whollymindless/dsh-self-improvement
 
 The next step is to verify dsh's settled-turn, transcript, model/auth, compaction,
 and shutdown contracts, then implement capture with native lifecycle tests.
+The pinned CLI has a five-second application shutdown ceiling; an awaited Cordis
+disposer alone does not prove an inference request can finish within that grant.
 Automatic capture is required for product readiness; it is not an optional final
 polish item. No npm release is published by this repository.

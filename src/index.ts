@@ -75,6 +75,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
     },
     lifecycle: { async register(value) {
       handlers = value;
+      const pendingPrompts = new Map<string, Promise<void>>();
       unregister.push(ctx.on('tools/execute', async (exec, next) => {
         if (closing || !exec.agent) return next();
         return track((async () => {
@@ -97,24 +98,26 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
           return result;
         })());
       }));
-      unregister.push(ctx.on('agent/pre-step', async (event, next) => {
-        if (closing) return next();
-        return track((async () => {
-          identity(event.agent);
-          for (const message of event.messages) {
-            if (message.source.kind !== 'user') continue;
-            const text = message.content.filter(part => part.type === 'text')
-              .map(part => part.text).join('\n');
-            await value.prompt({ sessionID: event.agent.id, text });
-          }
-          return next();
-        })());
+      // dsh assembles the system prompt BEFORE agent/pre-step. Inbox claims
+      // precede assembly, but are synchronous notifications: queue prompt
+      // observation here and join it at the actual context-delivery boundary.
+      unregister.push(ctx.on('agent/inbox/claimed', ({ agent, message }) => {
+        if (closing || message.source.kind !== 'user') return;
+        identity(agent);
+        const text = message.content.filter(part => part.type === 'text')
+          .map(part => part.text).join('\n');
+        const prior = pendingPrompts.get(agent.id) ?? Promise.resolve();
+        const work = track(prior.then(() => value.prompt({ sessionID: agent.id, text })));
+        pendingPrompts.set(agent.id, work);
+        const release = () => { if (pendingPrompts.get(agent.id) === work) pendingPrompts.delete(agent.id); };
+        void work.then(release, release);
       }));
       unregister.push(ctx.on('system-prompt/assemble', async (_assembly, context, next) => {
         const assembly = await next();
         const agent = context.scope as Agent | undefined;
         if (closing || !agent?.session?.header || !agent.id) return assembly;
         return track((async () => {
+          await pendingPrompts.get(agent.id);
           identity(agent);
           await value.context({ sessionID: agent.id, observedResults: [],
             appendSystem(text) {

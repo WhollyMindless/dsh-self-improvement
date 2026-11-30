@@ -14,8 +14,8 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
     }
   },
   "files": [
@@ -32,12 +32,12 @@
   "scripts": {
     "build": "tsc && esbuild src/index.ts --format=esm --platform=node --packages=external --outfile=dist/index.js",
     "test": "node --import tsx --test test/*.test.ts",
-    "check": "npm run build && npm test",
+    "check": "npm run build && tsc -p tsconfig.test.json && npm test",
     "prepack": "npm run build"
   },
   "dependencies": {
-    "tsx": "4.21.0",
-    "opencode-self-improvement": "https://codeload.github.com/WhollyMindless/opencode-self-improvement/tar.gz/9a90973f5d5688401f19f0a0398168b84c567bc3"
+    "opencode-self-improvement": "https://codeload.github.com/WhollyMindless/opencode-self-improvement/tar.gz/9a90973f5d5688401f19f0a0398168b84c567bc3",
+    "tsx": "4.21.0"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
@@ -47,17 +47,19 @@
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5"
   },
   "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/dsh-agent": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-agent-loop": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-session": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-session-projection": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
     "@deepseek-ai/dsh-tool-executor-native": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
     "@types/bun": "1.4.2",
     "@types/node": "24.10.1",
     "esbuild": "0.27.0",
-    "typescript": "7.0.2",
-    "@deepseek-ai/cordis": "4.1.0",
-    "@deepseek-ai/dsh-agent": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-session": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-llm": "0.2.2-rc.5"
+    "typescript": "7.0.2"
   },
   "dsh": {
     "bundle": {
