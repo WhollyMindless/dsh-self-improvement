@@ -189,7 +189,7 @@ backend. Tests assert a trailing scoped anchor, unchanged system prefix and tool
 schemas, successful retry after a scripted summary failure, no completion receipt
 for failure, one receipt per success, and a prior file detail still present in the
 native checkpoint on the next summarization. A foreign project receives no anchor.
-The profile test is separate from the eight smaller tests because of its larger
+The profile test is separate from the nine smaller tests because of its larger
 installation; both run in CI.
 
 `test/compaction.test.ts` checks the translation boundary with real native event
@@ -262,3 +262,30 @@ Validation: `npm run check` passed all eight tests; `npm run test:profile` passe
 all twelve installed CLI scenarios in native and PTC modes. The three deliberate
 regressions above each failed at their intended assertion and were reverted.
 These checks used scripted providers and temporary stores, not live inference.
+
+## Adapter version rejection evidence
+
+`test/api-version.test.ts` checks the compiled adapter source for an independently
+owned `0.1.0` literal and forbids adopting `ADAPTER_API_VERSION` from the engine.
+It also checks the built export and the README baseline. This is a fast regression
+guard; the separate behavior test establishes when rejection actually happens.
+
+After exercising the matching engine, `test/package.test.ts` changes only the
+advertised API in the temporary installed engine to `0.0.9`, `0.1.1` and `0.2.0`.
+Each runs `test/fixtures/version-rejection.ts` in a fresh plain-Node process with
+the packed adapter. The fixture attempts activation with capture enabled and
+disabled, asserts the required/provided version diagnostic, and proves that no
+host service or configuration is read and no memory/evidence directory is created.
+Replacing the fixture file before writing avoids modifying package-cache hardlinks.
+The original engine bytes are restored afterward.
+
+The same test downloads the real registry `0.41.1` artifact and substitutes it
+only in the disposable consumer. It verifies that the package lacks `/host` and
+the adapter rejects it with a fixed, actionable diagnostic, without exposing a
+raw loader error or touching host services or the store. The normal engine pin
+is unchanged. Neither this deliberate version fault nor the missing-export test
+is a claim of compatibility with a real future engine release.
+
+Mutation checks verified that the new tests fail when the adapter copies the
+engine's version, when the early startup assertion is removed, and when the
+missing-export installation diagnostic is removed. All mutations were reverted.

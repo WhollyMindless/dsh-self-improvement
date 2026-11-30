@@ -42,6 +42,30 @@ the npm release with that number does **not** provide this experimental API.
 Do not replace the dependency with `opencode-self-improvement@0.41.1`.
 See [DEVELOPMENT.md](DEVELOPMENT.md) for source references, test coverage, and gaps.
 
+### Version checks and engine upgrades
+
+The adapter owns its exact expected API version. Startup checks it before reading
+host services or capture configuration, registering tools, or setting up the store.
+A mismatch refuses activation; it does not silently fall back to tools-only mode.
+If `/host` cannot load, the error directs users to the tested engine artifact in
+this README. An npm package version alone does not establish API compatibility.
+
+The packed-consumer test changes only the disposable engine's advertised API to
+`0.0.9`, `0.1.1` and `0.2.0`, and proves rejection without host access or store
+creation, with capture both enabled and disabled. It also checks the actual
+published `0.41.1` package, which lacks `/host`. A fast test prevents adopting the
+engine's version as the adapter's expectation. Matching-version behavior is
+covered by the native, packaged and installed CLI tests below.
+
+For an engine upgrade, deliberately update the exact peer, development artifact
+pin and lockfile, then run `npm run check` and `npm run test:profile`. Keep the
+adapter API expectation unchanged unless deliberately adopting a new contract.
+Even with the same API version, every candidate engine must pass those behavioral
+tests. Before a registry release is claimed compatible, both clean npm installation
+and the pnpm-backed profile installation must use that registry artifact. Our
+current source-pin tests do not establish a published upgrade path or compatibility
+between different engine versions sharing a store.
+
 ## Build and verify
 
 Install **Node >=24.9.0** (tested: **24.15.0**, pinned in `.nvmrc`) and Git, then:

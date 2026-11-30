@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync, unlinkSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -22,7 +22,8 @@ test('packed adapter installs outside checkout and runs under plain Node', async
     // The experimental API is not in the same-version npm release. Install
     // this direct peer explicitly; pnpm rejects transitive source archives.
     assert.equal(source.dependencies['opencode-self-improvement'], undefined);
-    assert.equal(source.peerDependencies['opencode-self-improvement'], '0.41.1');
+    assert.match(source.peerDependencies['opencode-self-improvement'], /^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/,
+      'pin an exact engine peer, not a compatibility range');
     const engine = `opencode-self-improvement@${source.devDependencies['opencode-self-improvement']}`;
     writeFileSync(join(root, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
     npm(['install', '--ignore-scripts', '--no-audit', '--no-fund', join(root, packed.filename),
@@ -31,6 +32,9 @@ test('packed adapter installs outside checkout and runs under plain Node', async
       '@deepseek-ai/dsh-session-projection@0.2.2-rc.5'], root);
     const manifest = JSON.parse(readFileSync(join(root, 'node_modules/@whollymindless/dsh-self-improvement/package.json'), 'utf8'));
     assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
+    const installedEngine = join(root, 'node_modules/opencode-self-improvement');
+    assert.equal(JSON.parse(readFileSync(join(installedEngine, 'package.json'), 'utf8')).version,
+      source.peerDependencies['opencode-self-improvement'], 'the installed engine must satisfy the exact peer');
     // Compile only the test driver. The installed adapter loads its TS engine
     // itself: no global --import tsx or source-checkout aliases in this process.
     await build({ entryPoints: ['test/fixtures/native.ts'], outfile: join(root, 'scenario.mjs'), format: 'esm', platform: 'node', packages: 'external' });
@@ -56,6 +60,47 @@ test('packed adapter installs outside checkout and runs under plain Node', async
       env: { ...process.env, DSH_ADAPTER_TEST_ROOT: captureRoot, OPENCODE_MEMORY_DIR: join(captureRoot, 'memory'),
         DSH_CAPTURE_TEST_CLI: cli, DSH_ADAPTER_MODULE: '@whollymindless/dsh-self-improvement' },
     });
+
+    await build({ entryPoints: ['test/fixtures/version-rejection.ts'], outfile: join(root, 'reject-version.mjs'),
+      format: 'esm', platform: 'node', packages: 'external' });
+    const rejectVersion = (mode: string, version = '') => execFileSync(process.execPath, [join(root, 'reject-version.mjs')], {
+      cwd: root, timeout: 60_000, stdio: 'pipe', env: { ...process.env,
+        OPENCODE_MEMORY_DIR: join(root, `rejected-${mode}-${version}-store`),
+        DSH_VERSION_REJECTION: mode, DSH_REJECTED_API: version },
+    });
+    // Deliberate fault in this disposable installed artifact, not a mock guard.
+    // Replace the file to avoid modifying any package-manager hardlinked cache.
+    const versionFile = join(installedEngine, 'src/host/api-version.ts');
+    const original = readFileSync(versionFile, 'utf8');
+    const replaceVersion = (value: string) => { unlinkSync(versionFile); writeFileSync(versionFile, value); };
+    try {
+      for (const version of ['0.0.9', '0.1.1', '0.2.0']) {
+        const changed = original.replace('ADAPTER_API_VERSION = "0.1.0"', `ADAPTER_API_VERSION = "${version}"`);
+        assert.notEqual(changed, original, 'update the fault injection when the public API changes');
+        replaceVersion(changed);
+        rejectVersion('mismatch', version);
+      }
+    } finally { replaceVersion(original); }
+
+    // Exercise the actual registry artifact that has the same package version
+    // but lacks /host. No dependency-tree or manifest imitation of this failure.
+    const legacy = join(root, 'legacy-engine');
+    mkdirSync(legacy);
+    const registry = JSON.parse(npm(['pack', 'opencode-self-improvement@0.41.1', '--ignore-scripts',
+      '--json', '--pack-destination', legacy], root))[0];
+    execFileSync('tar', ['-xf', join(legacy, registry.filename), '-C', legacy]);
+    const registryManifest = JSON.parse(readFileSync(join(legacy, 'package/package.json'), 'utf8'));
+    assert.equal(registryManifest.version, '0.41.1');
+    assert.equal(registryManifest.exports['./host'], undefined);
+    const savedEngine = join(root, 'saved-engine');
+    renameSync(installedEngine, savedEngine);
+    try {
+      renameSync(join(legacy, 'package'), installedEngine);
+      rejectVersion('missing-export');
+    } finally {
+      renameSync(installedEngine, join(legacy, 'package'));
+      renameSync(savedEngine, installedEngine);
+    }
   } finally {
     assert.ok(resolve(root).startsWith(resolve(tmpdir()) + sep));
     rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });

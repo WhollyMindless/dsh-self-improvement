@@ -23,7 +23,10 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
   // The engine ships TypeScript; scope transpilation to this import instead of
   // depending on the host launcher having installed a global TS loader.
   const engine: typeof import('opencode-self-improvement/host') =
-    await (engineImport ??= tsImport('opencode-self-improvement/host', import.meta.url));
+    await (engineImport ??= tsImport('opencode-self-improvement/host', import.meta.url).catch(() => {
+      // Fixed diagnostic: loader errors may include local paths or source text.
+      throw new Error(`Cannot load opencode-self-improvement/host. This dsh adapter requires adapter API ${EXPECTED_API_VERSION}. Install the exact engine artifact pinned in the adapter README; matching the npm package version alone is insufficient.`);
+    }));
   engine.assertAdapterApiVersion(EXPECTED_API_VERSION);
   let handlers: LifecycleHandlers | undefined;
   let closing = false;

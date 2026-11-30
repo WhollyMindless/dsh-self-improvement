@@ -23,9 +23,10 @@ npm run check
 npm run test:profile
 ```
 
-The first command suite builds and typechecks the code, then runs eight test
+The first command suite builds and typechecks the code, then runs nine test
 cases covering native dispatch, the real agent loop, capture, transcript
-projection, provider completion, compaction and installation outside the checkout.
+projection, version rejection, provider completion, compaction and installation
+outside the checkout.
 The profile suite installs dsh and pnpm itself, packs the adapter, and installs it
 with the real plugin manager into a fresh SDK profile. It runs twelve scenarios:
 six each with native tools and PTC. A successful run prints `PASS full CLI` for
