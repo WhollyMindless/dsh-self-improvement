@@ -66,10 +66,9 @@
     "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
     "@deepseek-ai/dsh-tool-executor-native": "0.2.2-rc.5",
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
-    "@types/bun": "1.4.2",
     "@types/node": "24.10.1",
     "esbuild": "0.27.0",
-    "opencode-self-improvement": "https://codeload.github.com/WhollyMindless/opencode-self-improvement/tar.gz/9a90973f5d5688401f19f0a0398168b84c567bc3",
+    "opencode-self-improvement": "https://codeload.github.com/WhollyMindless/opencode-self-improvement/tar.gz/b90217958c7e958e9a3b96f6ede23e8c22cc7bbe",
     "typescript": "7.0.2"
   },
   "dsh": {

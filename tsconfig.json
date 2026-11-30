@@ -9,8 +9,7 @@
     "outDir": "dist",
     "rootDir": "src",
     "types": [
-      "node",
-      "bun"
+      "node"
     ],
     "allowImportingTsExtensions": true,
     "emitDeclarationOnly": true

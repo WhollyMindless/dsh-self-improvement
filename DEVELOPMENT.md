@@ -8,10 +8,23 @@ commit `9c2670d3bce5275e0d1610272958121af87787bb`, and the corresponding npm SDK
 packages. Cordis is `4.1.0`.
 
 The memory engine pin is
-[`9a90973f`](https://github.com/WhollyMindless/opencode-self-improvement/commit/9a90973f5d5688401f19f0a0398168b84c567bc3),
-the experimental public API branch after merging upstream main `d7521e6f`.
+[`b9021795`](https://github.com/WhollyMindless/opencode-self-improvement/commit/b90217958c7e958e9a3b96f6ede23e8c22cc7bbe),
+the experimental public API branch with the Node-only consumer fix for
+[upstream #623](https://github.com/abogartz/opencode-self-improvement/issues/623).
 `assertAdapterApiVersion('0.1.0')` runs before registration or store setup.
 Any change to the engine or host pin requires rerunning native and package tests.
+
+The adapter no longer installs `@types/bun` or includes Bun globals in its
+TypeScript configuration. Removing that workaround against the previous pin
+reproduced all three public-entry type errors; the new engine reads commands
+with Node's filesystem API and probes the optional Bun runtime without requiring
+its declarations. The engine's installed-package suite runs the unchanged
+host/status consumer under both Bun and plain Node, with a Node-only typecheck
+before any native adapter SDK or Bun declarations are installed.
+
+Validation against this pin on Node 24.15.0: `npm run check` passes both
+typechecks and all nine native/package tests; `npm run test:profile` passes
+all twelve installed CLI scenarios across native and PTC execution.
 
 ## Implemented boundary
 

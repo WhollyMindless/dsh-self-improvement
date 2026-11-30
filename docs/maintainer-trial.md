@@ -52,7 +52,7 @@ separate installed-CLI trial with real inference, including its limits.
 | dsh CLI and SDK | `0.2.2-rc.5` |
 | Node | `>=24.9.0`; tested on `24.15.0` |
 | pnpm | `11.28.5` |
-| Engine | `9a90973f5d5688401f19f0a0398168b84c567bc3` |
+| Engine | `b90217958c7e958e9a3b96f6ede23e8c22cc7bbe` |
 | Adapter API | exact `0.1.0` |
 
 The engine's package version is `0.41.1`, but the npm release with that number
@@ -95,7 +95,7 @@ the engine and packed adapter:
 
 ```sh
 dsh --profile osi-eval --from-default-profile web --dump-config
-dsh plugin --profile osi-eval add --ignore-scripts opencode-self-improvement@https://codeload.github.com/WhollyMindless/opencode-self-improvement/tar.gz/9a90973f5d5688401f19f0a0398168b84c567bc3 ./whollymindless-dsh-self-improvement-0.0.1.tgz
+dsh plugin --profile osi-eval add --ignore-scripts opencode-self-improvement@https://codeload.github.com/WhollyMindless/opencode-self-improvement/tar.gz/b90217958c7e958e9a3b96f6ede23e8c22cc7bbe ./whollymindless-dsh-self-improvement-0.0.1.tgz
 dsh --profile osi-eval --dump-config
 dsh --profile osi-eval
 ```

@@ -31,7 +31,7 @@ does not imply upstream acceptance of an external-adapter distribution model.
 | --- | --- |
 | dsh and its SDK packages | `0.2.2-rc.5` |
 | Cordis | `4.1.0` |
-| Engine | commit `9a90973f5d5688401f19f0a0398168b84c567bc3` from #601 |
+| Engine | commit `b90217958c7e958e9a3b96f6ede23e8c22cc7bbe` from #601 |
 | Adapter API | exact `0.1.0` |
 | Node | dsh requires `>=24.9.0`; locally tested with `24.15.0` |
 
@@ -105,9 +105,9 @@ is scripted; no inference endpoint is contacted. CI runs both commands on Window
 and Linux. The larger CLI dependency installation is cached for local reruns.
 
 The engine currently distributes TypeScript. The adapter loads its public entry
-point using a scoped `tsx` import. Bun is not needed to run this adapter. The
-development typecheck still needs Bun declarations because the engine's public
-TypeScript export reaches source containing Bun types. npm may warn about the
+point using a scoped `tsx` import. Bun and Bun declarations are not needed to run
+or typecheck this adapter. Its `NodeNext` build and test typechecks use only Node
+declarations against the pinned engine. npm may warn about the
 engine's OpenTUI dependency requiring a newer Node; this prototype does not load
 the OpenCode TUI. These packaging details need resolution before a stable release.
 
@@ -119,7 +119,7 @@ install both the engine archive and adapter directly:
 
 ```sh
 dsh --profile osi-eval --from-default-profile web --dump-config
-dsh plugin --profile osi-eval add --ignore-scripts opencode-self-improvement@https://codeload.github.com/WhollyMindless/opencode-self-improvement/tar.gz/9a90973f5d5688401f19f0a0398168b84c567bc3 ./whollymindless-dsh-self-improvement-0.0.1.tgz
+dsh plugin --profile osi-eval add --ignore-scripts opencode-self-improvement@https://codeload.github.com/WhollyMindless/opencode-self-improvement/tar.gz/b90217958c7e958e9a3b96f6ede23e8c22cc7bbe ./whollymindless-dsh-self-improvement-0.0.1.tgz
 dsh --profile osi-eval --dump-config
 dsh --profile osi-eval
 ```
