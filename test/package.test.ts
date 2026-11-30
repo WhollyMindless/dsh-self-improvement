@@ -18,8 +18,15 @@ test('packed adapter installs outside checkout and runs under plain Node', async
     const packed = JSON.parse(npm(['pack', '--ignore-scripts', '--json', '--pack-destination', root], process.cwd()))[0];
     assert.ok(packed.files.some((f: { path: string }) => f.path === 'cordis.patch.yml'));
     assert.ok(!packed.files.some((f: { path: string }) => /(^|\/)(test|node_modules|\.artifacts)\//.test(f.path)));
+    const source = JSON.parse(readFileSync('package.json', 'utf8'));
+    // The experimental API is not in the same-version npm release. Install
+    // this direct peer explicitly; pnpm rejects transitive source archives.
+    assert.equal(source.dependencies['opencode-self-improvement'], undefined);
+    assert.equal(source.peerDependencies['opencode-self-improvement'], '0.41.1');
+    const engine = `opencode-self-improvement@${source.devDependencies['opencode-self-improvement']}`;
     writeFileSync(join(root, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
     npm(['install', '--ignore-scripts', '--no-audit', '--no-fund', join(root, packed.filename),
+      engine,
       '@deepseek-ai/dsh-tool-executor-native@0.2.2-rc.5', '@deepseek-ai/dsh-agent-loop@0.2.2-rc.5',
       '@deepseek-ai/dsh-session-projection@0.2.2-rc.5'], root);
     const manifest = JSON.parse(readFileSync(join(root, 'node_modules/@whollymindless/dsh-self-improvement/package.json'), 'utf8'));

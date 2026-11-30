@@ -85,6 +85,14 @@ The engine import is cached per adapter module. Repeated activation uses the sam
 scoped TypeScript module graph rather than creating separate engine caches and
 SQLite handles for one store.
 
+The engine is an explicit peer, with the source archive pinned as a development
+dependency and in the installation instructions. The full profile's pnpm rejects
+that archive when it is a transitive production dependency. Installing it directly
+keeps pnpm's default `blockExoticSubdeps` protection. The profile test also skips
+dependency scripts: the exercised engine/tsx paths work with esbuild's installed
+platform binary, without approving a transitive build hook. The package version
+alone cannot identify this experimental API; its exact source revision still matters.
+
 Reference documents from the pinned dsh tree:
 
 - [Plugin packaging and peer resolution](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/user/develop/basic/publish.md)
@@ -148,17 +156,34 @@ Test subprocesses isolate engine state and close the engine's process-lifetime
 SQLite lock handles before removing temporary files on Windows. No user store,
 credentials, or live model is involved. CI runs on Windows and Linux.
 
+`npm run test:profile` runs `scripts/test-profile.mjs`. Unlike the smaller native
+fixtures, it installs the full CLI and exercises `dsh plugin add`, pnpm peer
+resolution, profile composition, the standard launcher, SDK protocol, native file
+tools, PTC nested dispatch, and host exit. Every run uses a fresh profile/store;
+only the CLI installation is cached. `test/fixtures/profile-provider.mjs` supplies
+scripted responses at the native LLM waterfall and asserts outgoing requests.
+No launch-provenance override is used. Native and PTC scenarios cover a real read,
+automatic persistence, restart with first-request context, real `memory_recall`
+dispatch, foreign-project isolation and cancellation of in-flight capture on exit.
+The profile test is separate from the six smaller tests because of its larger
+installation; both run in CI.
+
+The [2026-11-29 live evaluation](docs/validation-2026-11-29.md) additionally used
+the user's self-hosted provider through dsh's real pi-ai transport. No credentials,
+transcripts or actual memory contents were committed. Inference timings are
+observations of that provider, not adapter performance thresholds.
+
 ## Work remaining before product readiness
 
-1. Run an installed bundle through dsh's real profile loader, including PTC mode
-   and a live provider. Native agent-loop and outgoing-request tests now pass in
-   both the checkout and an independently installed package.
+1. Broaden complete-profile coverage beyond the SDK template to interactive
+   profiles, resumed sessions and working-directory changes. Installed native
+   and PTC paths now pass scripted CI scenarios and a live-provider trial.
 2. Add native OpenCode/Pi shared-store checks. The independent public-API reference
    host round trip now passes, including restart and repository isolation.
-3. Validate background capture in a complete installed CLI profile with live
-   providers, including normal exit, interrupts and immediate-exit workflows.
-   The native tests now cover transcript/model binding, long sessions, cancellation
-   and queued work, but do not certify arbitrary profile composition.
+3. Exercise interrupts, immediate-exit workflows and uncooperative plugins.
+   Normal exit after live capture and exit during scripted in-flight capture
+   now pass in the complete CLI profile. This does not certify arbitrary profile
+   composition or forced-exit persistence.
 4. Add support for further audited dsh releases or a public host lifetime API.
    Custom SDK launchers currently retain manual tools/context only.
 5. Add native compaction anchors, tool-result delivery/observation, shell failure

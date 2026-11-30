@@ -30,8 +30,9 @@ does not imply upstream acceptance of an external-adapter distribution model.
 | Adapter API | exact `0.1.0` |
 | Node | dsh requires `>=24.9.0`; locally tested with `24.15.0` |
 
-The engine dependency is a pinned public source archive, not a local checkout or
-an unpublished file on the author's machine. Its package version is `0.41.1`, but
+The engine is an explicit peer installed from a pinned public source archive,
+not a local checkout or an unpublished file on the author's machine.
+Its package version is `0.41.1`, but
 the npm release with that number does **not** provide this experimental API.
 Do not replace the dependency with `opencode-self-improvement@0.41.1`.
 See [DEVELOPMENT.md](DEVELOPMENT.md) for source references, test coverage, and gaps.
@@ -45,6 +46,7 @@ git clone https://github.com/WhollyMindless/dsh-self-improvement.git
 cd dsh-self-improvement
 npm ci
 npm run check
+npm run test:profile
 npm pack
 ```
 
@@ -58,6 +60,14 @@ process injects, while a foreign project cannot read the project memory.
 The tests use temporary memory stores and scripted tool results; no inference
 service or API key is used.
 
+`npm run test:profile` installs the complete pinned CLI and pnpm `11.28.5` in
+`.artifacts/profile-runtime`, then installs the packed bundle through dsh's real
+plugin manager into a temporary SDK profile. It checks native and PTC execution,
+automatic capture, context and tool recall after restart, repository isolation,
+and cancellation of an outstanding capture during normal shutdown. Its provider
+is scripted; no inference endpoint is contacted. CI runs both commands on Windows
+and Linux. The larger CLI dependency installation is cached for local reruns.
+
 The engine currently distributes TypeScript. The adapter loads its public entry
 point using a scoped `tsx` import. Bun is not needed to run this adapter. The
 development typecheck still needs Bun declarations because the engine's public
@@ -67,12 +77,13 @@ the OpenCode TUI. These packaging details need resolution before a stable releas
 
 ## Experimental installation
 
-Use **dsh `0.2.2-rc.5`** and an isolated profile and memory store for evaluation.
-From the built checkout, dsh's documented bundle installation flow is:
+Use **dsh `0.2.2-rc.5`**, **pnpm `11.28.5` on PATH**, and an isolated profile and
+memory store for evaluation. From the built checkout, initialize a profile and
+install both the engine archive and adapter directly:
 
 ```sh
 dsh --profile osi-eval --from-default-profile web --dump-config
-dsh plugin --profile osi-eval add ./whollymindless-dsh-self-improvement-0.0.1.tgz
+dsh plugin --profile osi-eval add --ignore-scripts opencode-self-improvement@https://codeload.github.com/WhollyMindless/opencode-self-improvement/tar.gz/9a90973f5d5688401f19f0a0398168b84c567bc3 ./whollymindless-dsh-self-improvement-0.0.1.tgz
 dsh --profile osi-eval --dump-config
 dsh --profile osi-eval
 ```
@@ -80,10 +91,23 @@ dsh --profile osi-eval
 The tarball includes `cordis.patch.yml` and `dsh.bundle` metadata so the profile
 loader can activate the plugin. The first command initializes a dedicated profile
 from the shipped web template; run it only when creating/resetting this evaluation
-profile. Plain package installation does not itself test a full dsh CLI session:
-automated coverage exercises native components, the real agent loop, and the
-installed package with a scripted provider. Live-provider and profile-composition
-validation are still required before recommending this for everyday use.
+profile. Configure a provider/model in that profile using dsh's normal settings.
+The automated and live checks use the shipped **SDK** template with the standard
+CLI entry point, not the interactive web UI.
+
+The direct engine install is necessary because pnpm's default security policy
+rejects a source archive as a transitive dependency. `--ignore-scripts` avoids an
+unapproved transitive esbuild build hook; the tested paths work with the installed
+platform binaries. Neither step disables pnpm's security policy. If an earlier
+failed install saved the adapter in the profile manifest without activating its
+bundle, remove it with `dsh plugin --profile osi-eval remove
+@whollymindless/dsh-self-improvement`, then rerun the add command. Verify that the
+config dump contains `id: osi-memory` before starting a session.
+
+A live self-hosted-provider evaluation passed automatic capture in native and
+PTC mode, plus context delivery after restart and repository isolation in native
+mode. See [the validation record](docs/validation-2026-11-29.md) for the exact
+scope and timing. These checks do not establish compatibility with every profile.
 
 Set `OPENCODE_MEMORY_DIR` before starting dsh to choose the store. For example in
 PowerShell, `$env:OPENCODE_MEMORY_DIR = Join-Path $env:TEMP 'dsh-memory-eval'`.
@@ -121,6 +145,11 @@ Each admitted extraction adds a separate, tool-free inference request. The engin
 owns cooldowns, request deadlines and capture-cost evidence; the adapter does not
 add a retry policy or switch models on its own.
 
+For a slow local model, increase `captureRequestTimeoutMs` and the dsh provider's
+request/stream-idle budgets as appropriate. The live evaluation used a 30-minute
+request budget and a 10-minute idle budget. Provider inference time is distinct
+from adapter processing and from the host's shutdown allowance.
+
 Capture starts from a committed, successfully completed `turn/end`, not the
 non-final `agent/turn-stopping` callback. It runs in the background and snapshots
 public conversation text and session ownership at that boundary. Thinking, tool
@@ -140,9 +169,9 @@ Lifetime verification checks the exact published CLI artifacts against the audit
 release and requires the standard CLI entry point. Custom SDK launchers and new
 dsh releases are deliberately unverified until supported. This is a pinned-source
 audit, not a probe of every plugin in a running profile; a plugin that calls
-`process.exit()` can still bypass cleanup. The capture tests use the real native
-loop and published CLI artifacts without booting a complete CLI profile or using
-live credentials.
+`process.exit()` can still bypass cleanup. The full-profile regression boots the
+published CLI and exercises cancellation during exit in native and PTC mode;
+it does not certify every plugin combination or forced termination.
 
 To remove the adapter from the evaluation profile:
 
@@ -162,7 +191,7 @@ dsh plugin --profile osi-eval remove @whollymindless/dsh-self-improvement
 - No compaction anchors, tool-result pulls, native slash commands, or usage
   receipts yet. No guarantee of cleanup after forced termination.
 
-The next validation is a complete installed CLI profile with a live provider,
-followed by native compaction anchors and the remaining delivery interfaces.
-Automatic capture now has native and package regression coverage; this repository
+The next implementation is native compaction anchors and the remaining delivery
+interfaces, alongside broader lifecycle and shared-store validation.
+Automatic capture now has native, package, full-profile and live-model coverage; this repository
 does not claim everyday-use readiness or a published npm release.
