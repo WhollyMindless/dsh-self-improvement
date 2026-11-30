@@ -12,6 +12,10 @@ tools and context remain available. Memory anchors are supplied to native model
 compaction; other integration gaps remain listed below.
 This is not yet a complete replacement for the OpenCode, Pi, or oh-my-pi integrations.
 
+**Maintainer trial:** start with the [integration guide](docs/maintainer-trial.md).
+It includes a reproducible, no-credentials installed-profile check, an isolated
+manual evaluation path, and the remaining integration limits.
+
 The engine is accessed only through its experimental public `/host` entry point.
 No other adapter's implementation is imported or copied. The engine retains
 ownership of storage, write gates, recall, scope, and memory policy.
@@ -174,6 +178,8 @@ does not invalidate the memory context epoch; the next attempt obtains anchors
 again. The next context assembly waits for successful completion bookkeeping.
 Anchors add no inference request. Compaction-triggered extraction (`captureOnCompact`)
 is not wired in this adapter; regular background turn-end capture continues.
+
+### Shutdown
 
 The pinned CLI allows at most five seconds for **all** application cleanup and
 can exit immediately on a repeated interrupt. Shutdown stops admission, cancels
