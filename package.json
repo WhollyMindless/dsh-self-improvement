@@ -1,0 +1,67 @@
+{
+  "name": "@whollymindless/dsh-self-improvement",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Experimental external dsh adapter for opencode-self-improvement",
+  "license": "MIT",
+  "repository": "github:WhollyMindless/dsh-self-improvement",
+  "keywords": [
+    "dsh-plugin",
+    "memory"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "DEVELOPMENT.md",
+    "LICENSE",
+    "cordis.patch.yml"
+  ],
+  "engines": {
+    "node": ">=24.9.0",
+    "dsh": "0.2.2-rc.5"
+  },
+  "scripts": {
+    "build": "tsc && esbuild src/index.ts --format=esm --platform=node --packages=external --outfile=dist/index.js",
+    "test": "node --import tsx --test test/*.test.ts",
+    "check": "npm run build && npm test",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "tsx": "4.21.0",
+    "opencode-self-improvement": "https://codeload.github.com/WhollyMindless/opencode-self-improvement/tar.gz/9a90973f5d5688401f19f0a0398168b84c567bc3"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/dsh-agent": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-session": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-tool-executor-native": "0.2.2-rc.5",
+    "@types/bun": "1.4.2",
+    "@types/node": "24.10.1",
+    "esbuild": "0.27.0",
+    "typescript": "7.0.2",
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/dsh-agent": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-session": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.5"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

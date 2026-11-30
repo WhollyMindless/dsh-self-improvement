@@ -1,0 +1,37 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve, sep } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { build } from 'esbuild';
+
+test('packed adapter installs outside checkout and runs under plain Node', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-package-'));
+  const npmCli = process.env.npm_execpath;
+  assert.ok(npmCli, 'Run with npm test so the native npm CLI entry point is available');
+  const npm = (args: string[], cwd: string) => execFileSync(process.execPath, [npmCli, ...args], {
+    cwd, encoding: 'utf8', timeout: 180_000, stdio: 'pipe',
+  });
+  try {
+    const packed = JSON.parse(npm(['pack', '--ignore-scripts', '--json', '--pack-destination', root], process.cwd()))[0];
+    assert.ok(packed.files.some((f: { path: string }) => f.path === 'cordis.patch.yml'));
+    assert.ok(!packed.files.some((f: { path: string }) => /(^|\/)(test|node_modules|\.artifacts)\//.test(f.path)));
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
+    npm(['install', '--ignore-scripts', '--no-audit', '--no-fund', join(root, packed.filename),
+      '@deepseek-ai/dsh-tool-executor-native@0.2.2-rc.5'], root);
+    const manifest = JSON.parse(readFileSync(join(root, 'node_modules/@whollymindless/dsh-self-improvement/package.json'), 'utf8'));
+    assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
+    // Compile only the test driver. The installed adapter loads its TS engine
+    // itself: no global --import tsx or source-checkout aliases in this process.
+    await build({ entryPoints: ['test/fixtures/native.ts'], outfile: join(root, 'scenario.mjs'), format: 'esm', platform: 'node', packages: 'external' });
+    execFileSync(process.execPath, [join(root, 'scenario.mjs')], {
+      cwd: root, timeout: 60_000, stdio: 'pipe',
+      env: { ...process.env, DSH_ADAPTER_TEST_ROOT: root, OPENCODE_MEMORY_DIR: join(root, 'memory'),
+        DSH_ADAPTER_MODULE: '@whollymindless/dsh-self-improvement' },
+    });
+  } finally {
+    assert.ok(resolve(root).startsWith(resolve(tmpdir()) + sep));
+    rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+  }
+});
