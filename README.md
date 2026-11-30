@@ -4,11 +4,12 @@ An experimental, independently maintained adapter connecting
 [DeepSeek Harness (dsh)](https://github.com/deepseek-ai/deepseek-harness) to
 [opencode-self-improvement](https://github.com/abogartz/opencode-self-improvement).
 
-**Prototype: tools and system-context injection work through the real dsh agent loop.
-Automatic capture and compaction integration are not implemented.** This is not
-yet a complete replacement for the OpenCode, Pi, or oh-my-pi integrations.
-Setting `options.autoCapture: true` fails explicitly instead of pretending capture
-is enabled. The default in this prototype is disabled.
+**Experimental: tools, system-context injection, and background automatic capture
+work through the native dsh interfaces.** Capture enables by default only when the
+pinned CLI's installed shutdown implementation verifies. An unknown or modified
+launcher leaves capture disabled, with a warning and evidence receipt; manual
+tools and context remain available. Native compaction integration is still missing.
+This is not yet a complete replacement for the OpenCode, Pi, or oh-my-pi integrations.
 
 The engine is accessed only through its experimental public `/host` entry point.
 No other adapter's implementation is imported or copied. The engine retains
@@ -50,8 +51,8 @@ npm pack
 `npm run check` typechecks both the adapter and its tests, then exercises real
 Cordis/session/system-prompt/tool-executor packages and the real dsh agent loop.
 It asserts what reaches a scripted provider, not just an intermediate prompt.
-It also installs the packed adapter outside the checkout and repeats both native
-scenarios under plain Node, without a global TS loader. A separate public-API host
+It also installs the packed adapter outside the checkout and repeats native
+tools, agent-loop and capture scenarios under plain Node, without a global TS loader. A separate public-API host
 reads dsh's project memory and writes a global preference that a restarted dsh
 process injects, while a foreign project cannot read the project memory.
 The tests use temporary memory stores and scripted tool results; no inference
@@ -95,7 +96,53 @@ across projects. Project memories remain limited to their repository.
 Try an ordinary repository read followed by a model call to `memory_remember`,
 then `memory_recall` from a new session in the same repository. The write gates
 still apply. The next request's system prompt can include relevant memories.
-This does not imply automatic extraction from conversation is running.
+In a verified CLI session, completed turns also become eligible for automatic
+extraction. The engine applies its ordinary cooldown, transcript-size checks and
+write gates, so a completed turn does not necessarily produce a memory.
+
+### Capture configuration and exit behavior
+
+The adapter row accepts the engine's options under `config.options`. For example:
+
+```yaml
+- id: osi-memory
+  name: '@whollymindless/dsh-self-improvement'
+  config:
+    options:
+      autoCapture: true
+      captureModel: 'your-configured-provider/your-model'
+      captureRequestTimeoutMs: 60000
+```
+
+Use a provider/model already configured in dsh; authentication stays with dsh.
+Omit `captureModel` to use the model recorded for the captured turn. Set
+`autoCapture: false` to disable extraction while keeping manual tools and recall.
+Each admitted extraction adds a separate, tool-free inference request. The engine
+owns cooldowns, request deadlines and capture-cost evidence; the adapter does not
+add a retry policy or switch models on its own.
+
+Capture starts from a committed, successfully completed `turn/end`, not the
+non-final `agent/turn-stopping` callback. It runs in the background and snapshots
+public conversation text and session ownership at that boundary. Thinking, tool
+results, synthetic summaries and injected instructions are excluded from that
+transcript. Compaction does not renumber its capture cursor.
+
+The pinned CLI allows at most five seconds for **all** application cleanup and
+can exit immediately on a repeated interrupt. Shutdown stops admission, cancels
+unfinished inference, reports skipped queued work, and joins admitted local
+writes. There is no added cleanup timer. A provider may ignore cancellation and
+continue remote work or billing; its late answer cannot be saved. Forced exit can
+bypass cleanup. In particular, an immediate-exit or single-shot session cannot
+rely on a final automatic capture. Use an awaited manual memory write when that
+guarantee is needed.
+
+Lifetime verification checks the exact published CLI artifacts against the audited
+release and requires the standard CLI entry point. Custom SDK launchers and new
+dsh releases are deliberately unverified until supported. This is a pinned-source
+audit, not a probe of every plugin in a running profile; a plugin that calls
+`process.exit()` can still bypass cleanup. The capture tests use the real native
+loop and published CLI artifacts without booting a complete CLI profile or using
+live credentials.
 
 To remove the adapter from the evaluation profile:
 
@@ -110,12 +157,12 @@ dsh plugin --profile osi-eval remove @whollymindless/dsh-self-improvement
   context injection. No process-directory fallback for an unidentified tool caller.
 - Successful tool evidence; failed reads do not satisfy write grounding.
 - Tracked handler cleanup on cooperative plugin disposal, with no extra deadline.
-- No automatic capture, compaction anchors, tool-result pulls, native slash
-  commands, usage receipts, or verified shutdown guarantee yet.
+- Background capture through native transcript projections and model preparation,
+  including timeout/cancellation and safe fixed provider-error diagnostics.
+- No compaction anchors, tool-result pulls, native slash commands, or usage
+  receipts yet. No guarantee of cleanup after forced termination.
 
-The next step is to verify dsh's settled-turn, transcript, model/auth, compaction,
-and shutdown contracts, then implement capture with native lifecycle tests.
-The pinned CLI has a five-second application shutdown ceiling; an awaited Cordis
-disposer alone does not prove an inference request can finish within that grant.
-Automatic capture is required for product readiness; it is not an optional final
-polish item. No npm release is published by this repository.
+The next validation is a complete installed CLI profile with a live provider,
+followed by native compaction anchors and the remaining delivery interfaces.
+Automatic capture now has native and package regression coverage; this repository
+does not claim everyday-use readiness or a published npm release.

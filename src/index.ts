@@ -5,25 +5,25 @@ import type {} from '@deepseek-ai/dsh-system-prompt';
 import type {} from '@deepseek-ai/dsh-session';
 import type { MemoryHost, LifecycleHandlers, MemorySetupOptions } from 'opencode-self-improvement/host';
 import { tsImport } from 'tsx/esm/api';
+import { installedLifetime } from './lifetime.js';
+import { createCapture } from './capture.js';
 
 export const name = 'dsh-self-improvement';
-export const inject = ['tools', 'systemPrompt', 'sessions'];
+export const inject = ['tools', 'systemPrompt', 'sessions', 'llm', 'sessionProjections'];
 export const EXPECTED_API_VERSION = '0.1.0';
+let engineImport: Promise<typeof import('opencode-self-improvement/host')> | undefined;
 
 export interface Config {
   directory?: string;
   options?: MemorySetupOptions['options'];
 }
 
-/** Initial tools/context slice. Capture remains explicitly unavailable. */
+/** Native tools/context and capture when the installed launcher's lifetime verifies. */
 export async function apply(ctx: Context, config: Config = {}): Promise<void> {
-  if (config.options?.autoCapture === true) {
-    throw new Error('dsh adapter prototype does not support automatic capture yet');
-  }
   // The engine ships TypeScript; scope transpilation to this import instead of
   // depending on the host launcher having installed a global TS loader.
   const engine: typeof import('opencode-self-improvement/host') =
-    await tsImport('opencode-self-improvement/host', import.meta.url);
+    await (engineImport ??= tsImport('opencode-self-improvement/host', import.meta.url));
   engine.assertAdapterApiVersion(EXPECTED_API_VERSION);
   let handlers: LifecycleHandlers | undefined;
   let closing = false;
@@ -37,6 +37,19 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
   const identity = (agent: Agent) => handlers?.identity({
     sessionID: agent.id, directory: agent.session.header.cwd,
   });
+  let capture: Awaited<ReturnType<typeof createCapture>> | undefined;
+  let unverified = false;
+  if (config.options?.autoCapture !== false) {
+    const lifetime = await installedLifetime().catch(() => undefined);
+    if (lifetime) {
+      capture = await createCapture(ctx, lifetime,
+        (sessionID, directory) => handlers?.identity({ sessionID, directory }),
+        (sessionID, reason) => engine.reportCaptureSkipped('dsh', sessionID, reason));
+    } else {
+      unverified = true;
+      console.warn('[dsh-self-improvement] Automatic capture disabled: installed dsh shutdown contract could not be verified. Manual memory tools and context remain available.');
+    }
+  }
   const host: MemoryHost = {
     apiVersion: EXPECTED_API_VERSION,
     harness: 'dsh',
@@ -51,7 +64,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
     tools: {
       directories: { async fromSession(id) {
         // Never fall back to process.cwd() for an unidentified session.
-        return ctx.sessions.list().find(session => session.id === id)?.header.cwd;
+        return capture?.directory(id) ?? ctx.sessions.list().find(session => session.id === id)?.header.cwd;
       } },
       async registerTools(register) {
         register({ add(tool) {
@@ -129,16 +142,18 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
       }));
       return { async dispose() {
         closing = true;
+        capture?.stop();
         for (const release of unregister.splice(0)) release();
         await Promise.allSettled([...active]);
         handlers = undefined;
       } };
     } },
-    capture: { subscribedEvents: [] },
+    capture: capture?.host ?? { subscribedEvents: [] },
   };
   const runtime = await engine.setupMemory(host, {
     directory: config.directory,
-    options: { ...config.options, autoCapture: false },
-  });
+    options: { ...config.options, autoCapture: capture !== undefined && config.options?.autoCapture !== false },
+  }).catch(error => { capture?.stop(); throw error; });
+  if (unverified) engine.reportCaptureDisabled('dsh');
   ctx.effect(() => () => runtime.dispose());
 }

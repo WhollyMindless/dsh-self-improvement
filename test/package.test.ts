@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { build } from 'esbuild';
+import { cliFixture } from './helpers/cli.js';
 
 test('packed adapter installs outside checkout and runs under plain Node', async () => {
   const root = mkdtempSync(join(tmpdir(), 'dsh-package-'));
@@ -38,6 +39,15 @@ test('packed adapter installs outside checkout and runs under plain Node', async
       cwd: root, timeout: 60_000, stdio: 'pipe',
       env: { ...process.env, DSH_ADAPTER_TEST_ROOT: loopRoot, OPENCODE_MEMORY_DIR: join(loopRoot, 'memory'),
         DSH_ADAPTER_MODULE: '@whollymindless/dsh-self-improvement' },
+    });
+    const captureRoot = join(root, 'capture');
+    mkdirSync(captureRoot);
+    const cli = cliFixture(root);
+    await build({ entryPoints: ['test/fixtures/capture.ts'], outfile: join(root, 'capture.mjs'), format: 'esm', platform: 'node', packages: 'external' });
+    execFileSync(process.execPath, [join(root, 'capture.mjs')], {
+      cwd: root, timeout: 60_000, stdio: 'pipe',
+      env: { ...process.env, DSH_ADAPTER_TEST_ROOT: captureRoot, OPENCODE_MEMORY_DIR: join(captureRoot, 'memory'),
+        DSH_CAPTURE_TEST_CLI: cli, DSH_ADAPTER_MODULE: '@whollymindless/dsh-self-improvement' },
     });
   } finally {
     assert.ok(resolve(root).startsWith(resolve(tmpdir()) + sep));

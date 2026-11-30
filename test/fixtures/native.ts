@@ -7,7 +7,8 @@ import SessionStore, { SessionId } from '@deepseek-ai/dsh-session';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
 import Tools from '@deepseek-ai/dsh-tools';
 import * as NativeExecutor from '@deepseek-ai/dsh-tool-executor-native';
-import { ToolCallId, createUserMessage } from '@deepseek-ai/dsh-llm';
+import Llm, { ToolCallId, createUserMessage } from '@deepseek-ai/dsh-llm';
+import Projections from '@deepseek-ai/dsh-session-projection';
 import { agentEvents } from '@deepseek-ai/dsh-agent';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 
@@ -26,10 +27,10 @@ async function run() {
     await ctx.plugin(SystemPrompt);
     await ctx.plugin(Tools);
     await ctx.plugin(NativeExecutor);
+    await ctx.plugin(Llm);
+    await ctx.plugin(Projections);
     const plugin = await import(process.env.DSH_ADAPTER_MODULE ?? '../../dist/index.js');
-    await assert.rejects(plugin.apply(ctx, { options: { autoCapture: true } }), /does not support automatic capture/);
-    assert.equal(ctx.tools.schemas().filter(t => t.name.startsWith('memory_')).length, 0);
-    const fiber = ctx.plugin(plugin, { directory });
+    const fiber = ctx.plugin(plugin, { directory, options: { autoCapture: false } });
     await fiber;
     assert.equal(ctx.tools.schemas().filter(t => t.name.startsWith('memory_')).length, 14);
     // Real Session + native event routing/executor. The agent driver is deliberately

@@ -55,7 +55,7 @@ try {
   const provider = new ScriptedProvider();
   ctx.llm.registerAdapter(['scripted'], provider);
   const plugin = await import(process.env.DSH_ADAPTER_MODULE ?? '../../dist/index.js');
-  const fiber = ctx.plugin(plugin, { directory: project });
+  const fiber = ctx.plugin(plugin, { directory: project, options: { autoCapture: false } });
   await fiber;
   const failures: unknown[] = [];
   ctx.on('agent/error', event => { failures.push(event.error); });

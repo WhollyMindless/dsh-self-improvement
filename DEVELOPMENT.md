@@ -27,7 +27,7 @@ The engine handles memory decisions; this adapter supplies identity and delivery
 | Context | `system-prompt/assemble` | Appends a non-interpolated section; later assembly transforms may change delivery |
 | Evidence | `tools/execute` wrapper | Observes this dispatch result; final-result transformations and native shell metadata need more coverage |
 | Cleanup | Cordis effect disposer | Stops admission, unregisters, joins tracked work, then engine disposal |
-| Capture | No subscriptions or model binding | Disabled and reported as unavailable |
+| Capture | Committed successful `turn/end`, host-only session projection, `ctx.llm.prepareCall` | Background; requires verified standard CLI; cancelled on shutdown |
 | Compaction / usage | Unavailable | Not implemented |
 
 The capability declaration deliberately promises only best-effort cooperative
@@ -42,7 +42,7 @@ adapter now queues their asynchronous prompt updates per session and awaits that
 queue before asking the engine for context. This preserves synchronous notification
 semantics without sending the request ahead of the update.
 
-Two lifecycle facts constrain the next capture implementation:
+Two lifecycle facts constrain capture:
 
 - The pinned CLI's
   [`process-shutdown.ts`](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/apps/cli/src/process-shutdown.ts)
@@ -55,8 +55,35 @@ Two lifecycle facts constrain the next capture implementation:
   and one durable `turn/end`. Conversely, `session/event` is a synchronous
   notification and cannot by itself hold the host open for asynchronous capture.
 
-These are source-verified constraints, with the stopping-event behavior exercised
-through the native loop. There is not yet an install-time CLI lifetime verifier.
+`src/lifetime.ts` verifies the installed npm CLI version, entry point and SHA-256
+digests of the audited `bin` and `profile-boot` artifacts. Those artifacts connect
+the launcher to the controller and its default five-second ceiling. This reads
+the installed host contract independently of the adapter's declared grant; it
+does not execute private CLI code or impose an additional timeout. Changed bytes,
+another release, an SDK embedding or a missing CLI fail verification. Only capture
+is disabled, with a fixed warning and `auto_capture_disabled` evidence; manual
+features still load. Updating the pins requires a new source audit and tests.
+
+`src/capture.ts` registers a host-only native log projection. Genuine user text
+and completed assistant text occupy stable transcript slots; reasoning, attempts,
+synthetic replacement messages and other source messages occupy blank slots.
+Compaction appends blanks instead of replacing the capture history. A completed
+turn queues an immutable projection snapshot with its original directory and model.
+The bounded queue holds up to 64 waiting snapshots and reports overflow. It only
+subscribes if the engine requests turn-end events.
+
+The engine consumes one queued pass at a time. The adapter supplies an unbounded
+**active-session invocation** allowance alongside the verified finite shutdown
+grant. Host exit explicitly aborts inference with `host_shutdown`, discards queued
+passes with attributed receipts and lets the core join post-answer writes. Request
+timeouts stay in the core. Native model preparation binds model defaults and the
+provider registration; native services own authentication. Generation sends only
+the supplied capture prompt, excludes reasoning, requires a successful terminal
+finish, and replaces provider errors with fixed text without a raw cause.
+
+The engine import is cached per adapter module. Repeated activation uses the same
+scoped TypeScript module graph rather than creating separate engine caches and
+SQLite handles for one store.
 
 Reference documents from the pinned dsh tree:
 
@@ -73,13 +100,14 @@ make an inference request.
 
 Assertions cover tool registration, lossless schemas, native dispatch, successful
 gated writes, failed-read grounding rejection, ownerless-call rejection,
-project/global visibility in another session, context injection, explicit capture
-enablement rejection, and hook/tool removal on disposal.
+project/global visibility in another session, context injection, and hook/tool
+removal on disposal. These scenarios explicitly disable capture.
 
 `test/package.test.ts` packs this adapter, installs the tarball and pinned engine
 into a temporary directory, and repeats that scenario under plain Node. This
 guards against checkout-only imports, missing package files, and reliance on a
-global TypeScript loader. SDK peers resolve from the installed dependencies.
+global TypeScript loader. SDK peers resolve from the installed dependencies. The
+installed package also runs the real-agent capture scenario described below.
 
 `test/fixtures/agent-loop.ts` uses the real agent registry, agent loop, and LLM
 service with a scripted provider. The model requests and tool calls follow dsh's
@@ -96,6 +124,26 @@ and writes a global preference. A fresh real dsh loop then injects that preferen
 This is a shared-store round trip across different host implementations and
 processes; it is not a live OpenCode or Pi integration run.
 
+`test/fixtures/capture.ts` uses the real loop, native model preparation and core
+engine to exercise automatic persistence, next-session injection, project
+isolation, configured model overrides, a steered final turn, and late facts after
+turn 40 before and after compaction. It checks a provider exception containing an
+opaque synthetic key against both output streams and persisted evidence. Controlled
+providers exercise timeout, explicit shutdown, ignored cancellation and queued-work
+receipts. A modified published CLI artifact disables capture while keeping tools.
+
+`test/projection.test.ts` drives native session log appends to verify stable slots
+across two compactions, synthetic-text exclusion and the immutability of an admitted
+transcript/model snapshot while later log events arrive. These tests do not replace
+a full live-profile shutdown trial. CLI artifacts are fetched with `npm pack` and
+extracted without installing its unrelated application dependencies; fixture
+launch provenance is set explicitly inside the test driver.
+
+`test/generation.test.ts` exercises native provider dispatch for successful public
+text, missing terminal markers, truncated completions, opaque provider errors and
+cancellation after the final stream chunk. Only a complete, uncancelled public
+answer can be returned to the engine.
+
 Test subprocesses isolate engine state and close the engine's process-lifetime
 SQLite lock handles before removing temporary files on Windows. No user store,
 credentials, or live model is involved. CI runs on Windows and Linux.
@@ -107,13 +155,12 @@ credentials, or live model is involved. CI runs on Windows and Linux.
    both the checkout and an independently installed package.
 2. Add native OpenCode/Pi shared-store checks. The independent public-API reference
    host round trip now passes, including restart and repository isolation.
-3. Bind the transcript and configured model/auth through public dsh services.
-   Confirm which awaited event is truly settled: `agent/turn-stopping` can steer
-   another step, while `session/event` notification alone is not an awaited capture
-   lifetime. Preserve turn cursors through long sessions and compaction.
-4. Verify lifecycle guarantees before enabling capture. Test queued capture,
-   cancellation, shutdown joins, and unavailable-provider behavior; no invented
-   shutdown grace interval or raw provider-error logging.
+3. Validate background capture in a complete installed CLI profile with live
+   providers, including normal exit, interrupts and immediate-exit workflows.
+   The native tests now cover transcript/model binding, long sessions, cancellation
+   and queued work, but do not certify arbitrary profile composition.
+4. Add support for further audited dsh releases or a public host lifetime API.
+   Custom SDK launchers currently retain manual tools/context only.
 5. Add native compaction anchors, tool-result delivery/observation, shell failure
    evidence, and usage receipts where dsh supplies the necessary guarantees.
 6. Settle release packaging after upstream #601 is accepted and the API is
