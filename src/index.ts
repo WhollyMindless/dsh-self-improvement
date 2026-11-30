@@ -7,6 +7,7 @@ import type { MemoryHost, LifecycleHandlers, MemorySetupOptions } from 'opencode
 import { tsImport } from 'tsx/esm/api';
 import { installedLifetime } from './lifetime.js';
 import { createCapture } from './capture.js';
+import { registerCompaction } from './compaction.js';
 
 export const name = 'dsh-self-improvement';
 export const inject = ['tools', 'systemPrompt', 'sessions', 'llm', 'sessionProjections'];
@@ -39,6 +40,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
   });
   let capture: Awaited<ReturnType<typeof createCapture>> | undefined;
   let unverified = false;
+  const hasCompaction = ctx.get('compaction') !== undefined;
   if (config.options?.autoCapture !== false) {
     const lifetime = await installedLifetime().catch(() => undefined);
     if (lifetime) {
@@ -58,7 +60,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
       toolEvents: true, promptEvents: true,
       context: { system: true, toolResults: false, observedToolResults: false,
         promptDependentCache: 'unknown' },
-      compaction: 'unavailable',
+      compaction: hasCompaction ? 'split' : 'unavailable',
       shutdown: { cooperative: 'best-effort', forcedExit: 'no-cleanup' },
     },
     tools: {
@@ -88,6 +90,8 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
     },
     lifecycle: { async register(value) {
       handlers = value;
+      const compaction = hasCompaction ? registerCompaction(ctx, value, () => closing, track) : undefined;
+      if (compaction) unregister.push(() => compaction.dispose());
       const pendingPrompts = new Map<string, Promise<void>>();
       unregister.push(ctx.on('tools/execute', async (exec, next) => {
         if (closing || !exec.agent) return next();
@@ -130,6 +134,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
         const agent = context.scope as Agent | undefined;
         if (closing || !agent?.session?.header || !agent.id) return assembly;
         return track((async () => {
+          await compaction?.settled(agent.id);
           await pendingPrompts.get(agent.id);
           identity(agent);
           await value.context({ sessionID: agent.id, observedResults: [],

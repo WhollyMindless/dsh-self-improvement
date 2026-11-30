@@ -63,7 +63,7 @@ try {
       execFileSync('git', ['init', '--quiet', dir]);
       writeFileSync(join(dir, 'README.md'), fact);
     }
-    for (const scenario of ['capture', 'recall', 'foreign', 'shutdown']) {
+    for (const scenario of ['capture', 'recall', 'foreign', 'shutdown', 'compaction', 'foreign-compaction']) {
       const records = join(root, mode, `${scenario}.jsonl`);
       writeFileSync(records, '');
       const patch = join(root, mode, `${scenario}.patch.yml`);
@@ -77,12 +77,15 @@ try {
         { insert: [{ id: 'profile-test-provider', name: pathToFileURL(join(repo, 'test/fixtures/profile-provider.mjs')).href,
           config: { mode, scenario, records } }] },
       ]));
-      const cwd = scenario === 'foreign' ? foreign : project;
+      const cwd = scenario.startsWith('foreign') ? foreign : project;
       const harness = new DeepSeekHarness({ dshBin: cli, profile, dshHome: home, patches: [patch],
         processCwd: cwd, cwd, env: { ...env, OPENCODE_MEMORY_DIR: store },
         provider: 'profile-test', model: 'scripted', initializeTimeoutMs: 60_000, requestTimeoutMs: 60_000 });
       try {
-        const result = await harness.run(`For the azurite workspace, explain the durable pnpm convention and use the appropriate read or recall tool. Evaluation: ${scenario}.`);
+        const session = harness.session();
+        const result = await session.run(`For the azurite workspace, explain the durable pnpm convention and use the appropriate read or recall tool. Evaluation: ${scenario}.`
+          + (scenario.includes('compaction') ? ' Investigated src/pre-compaction-only.ts.'
+            + ' Temporary investigation detail about README.md.'.repeat(250) : ''));
         assert.equal(result.finishReason, 'completed', `${mode}/${scenario} must complete`);
         const seen = () => readFileSync(records, 'utf8');
         if (scenario === 'capture') {
@@ -94,6 +97,33 @@ try {
           assert.match(seen(), /recalled_via_tool/);
         } else if (scenario === 'foreign') {
           assert.match(seen(), /foreign_isolated/);
+        } else if (scenario.includes('compaction')) {
+          const completions = () => (readRows(evidence).match(/ev=t2_compaction\b/g) ?? []).length;
+          const before = completions();
+          if (scenario === 'compaction') {
+            const failed = await session.run('/compact');
+            assert.equal(failed.finishReason, 'error');
+            assert.ok(failed.events.some(e => e.type === 'compaction/end' && e.data.error));
+            assert.equal(completions(), before, 'failed summary must not finish core bookkeeping');
+          }
+          for (let pass = 1; pass <= 2; pass++) {
+            if (pass > 1) await session.run('Continue reviewing README.md; keep prior file details.');
+            const compacted = await session.run('/compact');
+            if (compacted.finishReason !== 'completed') {
+              const diagnostic = compacted.events.filter(e => e.type === 'compaction/end').map(e => e.data.error ?? '').join('\n');
+              console.log({ summaryFailure: {
+                shrink: diagnostic.includes('not smaller'), prefix: diagnostic.includes('summary prefix differs'),
+                anchor: diagnostic.includes('missing summary anchor'), fact: diagnostic.includes('missing summary fact'),
+                readonly: /read only|readonly|not extensible/.test(diagnostic), records: seen(),
+              } });
+            }
+            assert.equal(compacted.finishReason, 'completed', `${mode}/${scenario} compaction ${pass}`);
+            assert.match(seen(), new RegExp('summary_anchored_' + (pass + (scenario === 'compaction' ? 1 : 0))));
+            assert.ok(compacted.events.some(e => e.type === 'compaction/summary'));
+            assert.ok(compacted.events.some(e => e.type === 'compaction/end' && !e.data.error));
+            await until(evidence, () => completions() === before + pass);
+          }
+          assert.ok(!seen().includes('capture_started'), 'anchors do not add an extraction request');
         } else {
           await until(join(root, mode), () => seen().includes('capture_started'));
         }

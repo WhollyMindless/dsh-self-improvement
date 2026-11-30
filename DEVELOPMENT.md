@@ -28,7 +28,8 @@ The engine handles memory decisions; this adapter supplies identity and delivery
 | Evidence | `tools/execute` wrapper | Observes this dispatch result; final-result transformations and native shell metadata need more coverage |
 | Cleanup | Cordis effect disposer | Stops admission, unregisters, joins tracked work, then engine disposal |
 | Capture | Committed successful `turn/end`, host-only session projection, `ctx.llm.prepareCall` | Background; requires verified standard CLI; cancelled on shutdown |
-| Compaction / usage | Unavailable | Not implemented |
+| Compaction | `llm/stream` with purpose `compaction`; committed `compaction/end` | Anchors only; requires a native compaction service at activation; non-LLM backends not covered |
+| Usage | Unavailable | Not implemented |
 
 The capability declaration deliberately promises only best-effort cooperative
 shutdown and no forced-exit cleanup. Joining this plugin's work does not establish
@@ -84,6 +85,24 @@ finish, and replaces provider errors with fixed text without a raw cause.
 The engine import is cached per adapter module. Repeated activation uses the same
 scoped TypeScript module graph rather than creating separate engine caches and
 SQLite handles for one store.
+
+`src/compaction.ts` implements the split compaction port. Its prepended native
+LLM middleware awaits core anchor selection before delegating the original request.
+It appends a new user instruction without mutating the replayed history, system
+prefix, tools or routing. dsh owns summarization, recovery policy, cancellation,
+shrink validation, checkpoint framing, replacement and persistence. Each attempt
+gets anchors; a successful provider response alone does not complete the port.
+Only a successful native `compaction/end` triggers core completion. As with prompt
+observation, that synchronous notification queues tracked asynchronous work, which
+the next context assembly joins. Disposal unregisters both listeners and joins
+admitted core work. Anchor-only preparation explicitly suppresses compaction
+extraction; regular turn-end capture retains its stable projection history.
+
+The profile test exposed why middleware order matters: profile plugins can finish
+activation in a different order, and a short-circuiting provider can terminate the
+waterfall before a late listener. Prepending preparation puts anchors before the
+downstream provider and observers. Minimal profiles without a compaction service
+retain an explicit `unavailable` declaration and ordinary memory functionality.
 
 The engine is an explicit peer, with the source archive pinned as a development
 dependency and in the installation instructions. The full profile's pnpm rejects
@@ -165,8 +184,19 @@ scripted responses at the native LLM waterfall and asserts outgoing requests.
 No launch-provenance override is used. Native and PTC scenarios cover a real read,
 automatic persistence, restart with first-request context, real `memory_recall`
 dispatch, foreign-project isolation and cancellation of in-flight capture on exit.
-The profile test is separate from the six smaller tests because of its larger
+It also runs two `/compact` commands in both executor modes with the real native
+backend. Tests assert a trailing scoped anchor, unchanged system prefix and tool
+schemas, successful retry after a scripted summary failure, no completion receipt
+for failure, one receipt per success, and a prior file detail still present in the
+native checkpoint on the next summarization. A foreign project receives no anchor.
+The profile test is separate from the seven smaller tests because of its larger
 installation; both run in CI.
+
+`test/compaction.test.ts` checks the translation boundary with real native event
+dispatch: frozen prefix entries, routing and token-cap preservation, no anchors
+for unknown sessions or ordinary requests, cancellation during preparation,
+failed-transaction exclusion, pending completion/disposal tracking and listener
+removal. Removing anchor delivery was tested as a mutation and fails this test.
 
 The [2026-11-29 live evaluation](docs/validation-2026-11-29.md) additionally used
 the user's self-hosted provider through dsh's real pi-ai transport. No credentials,
@@ -186,7 +216,7 @@ observations of that provider, not adapter performance thresholds.
    composition or forced-exit persistence.
 4. Add support for further audited dsh releases or a public host lifetime API.
    Custom SDK launchers currently retain manual tools/context only.
-5. Add native compaction anchors, tool-result delivery/observation, shell failure
+5. Add tool-result delivery/observation, shell failure
    evidence, and usage receipts where dsh supplies the necessary guarantees.
 6. Settle release packaging after upstream #601 is accepted and the API is
    published. Replace the source archive pin with an exact released package, then

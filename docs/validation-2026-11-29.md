@@ -67,10 +67,30 @@ without a live account or secrets. It tests native and PTC mode independently:
 The six smaller native/package tests and all eight full-profile scenarios passed
 locally on Windows. CI runs both suites on Windows and Linux.
 
+## Follow-up: native compaction
+
+The next implementation added anchor preparation and completion through dsh's
+native compaction path. A live `/compact` on the same isolated local-provider
+profile completed successfully. The outgoing summary request carried the durable
+memory anchor as a trailing instruction. There was one native summary request,
+no extra capture request, one committed summary and no compaction failure. The
+summary inference took 11.23 seconds; the SDK close afterward took 70 ms. The
+30-minute request budget remained in place.
+
+Regression coverage now includes seven smaller tests and twelve full-profile
+scenarios. The new native/PTC scenarios run two consecutive `/compact` commands,
+preserve earlier file details through the native checkpoint, reject foreign-project
+anchors, and retry after a scripted failure. Failure produces no core compaction
+completion receipt; success produces one. Removing anchor delivery fails the
+translation test. The earlier six/eight counts above describe the initial trial.
+
 ## Limits
+
+The live trial exercised manual compaction. Automatic compaction uses the same
+native summary request seam, but a live context-pressure trigger was not exercised.
 
 This validates the pinned SDK profile and selected provider route. It does not
 validate the interactive web UI, every thinking configuration, every provider,
-forced process termination, or arbitrary profile/plugin combinations. Native
-compaction anchors and other missing adapter capabilities remain listed in
-DEVELOPMENT.md. No user configuration or normal memory store was changed.
+forced process termination, or arbitrary profile/plugin combinations. Missing
+adapter capabilities remain listed in DEVELOPMENT.md. No user configuration or
+normal memory store was changed.

@@ -14,7 +14,38 @@ const text = function* (value) {
 export function apply(ctx, config) {
   const record = event => appendFileSync(config.records, JSON.stringify({ event }) + '\n');
   let calls = 0;
+  let summaryCalls = 0;
+  let previousSystem;
+  let previousTools;
   ctx.on('llm/stream', async function* (request) {
+    if (request.purpose === 'compaction') {
+      record('summary_entered');
+      assert.equal(request.provider, 'profile-test');
+      assert.equal(request.model, 'scripted');
+      assert.ok(JSON.stringify(request.messages.filter(m => m.role === 'system')) === previousSystem, 'summary prefix differs');
+      record('summary_prefix_preserved');
+      assert.equal(JSON.stringify(request.tools), previousTools);
+      const last = JSON.stringify(request.messages.at(-1));
+      if (config.scenario === 'compaction') {
+        assert.ok(last.includes('Durable memory to preserve in this summary'), 'missing summary anchor');
+        assert.ok(last.includes(fact), 'missing summary fact');
+        assert.equal((last.match(/Durable memory to preserve/g) ?? []).length, 1);
+      } else {
+        assert.ok(!last.includes('Durable memory to preserve'));
+      }
+      const earlierSuccess = summaryCalls >= (config.scenario === 'compaction' ? 2 : 1);
+      if (earlierSuccess) assert.ok(request.messages.some(m => m.source?.kind === 'compact-checkpoint'
+        && JSON.stringify(m.content).includes('src/pre-compaction-only.ts')), 'earlier file details survive in the native checkpoint');
+      summaryCalls++;
+      record('summary_anchored_' + summaryCalls);
+      if (config.scenario === 'compaction' && summaryCalls === 1) {
+        throw new Error('Synthetic summary failure before retry');
+      }
+      // Leave native summary formatting, source tags and file tracking intact.
+      yield* text('## Files and Code\n- src/pre-compaction-only.ts: investigated before the first compaction.\n## Critical Context\n- '
+        + (config.scenario === 'compaction' ? fact : 'No durable project memory.') + '\n');
+      return;
+    }
     if (request.purpose === 'osi-memory-capture') {
       assert.equal(request.tools, undefined);
       assert.equal(request.system, undefined);
@@ -33,6 +64,13 @@ export function apply(ctx, config) {
       return;
     }
     const system = JSON.stringify(request.messages.filter(m => m.role === 'system'));
+    previousSystem = system;
+    previousTools = JSON.stringify(request.tools);
+    if (config.scenario.includes('compaction')) {
+      // Enough history to make a native compact smaller even with framing.
+      yield* text('Reviewed README.md. ' + 'Temporary investigation detail. '.repeat(250));
+      return;
+    }
     if (config.mode === 'native') {
       assert.equal(request.tools.filter(t => t.name.startsWith('memory_')).length, 14);
     } else {

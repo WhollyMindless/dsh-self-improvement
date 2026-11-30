@@ -8,7 +8,8 @@ An experimental, independently maintained adapter connecting
 work through the native dsh interfaces.** Capture enables by default only when the
 pinned CLI's installed shutdown implementation verifies. An unknown or modified
 launcher leaves capture disabled, with a warning and evidence receipt; manual
-tools and context remain available. Native compaction integration is still missing.
+tools and context remain available. Memory anchors are supplied to native model
+compaction; other integration gaps remain listed below.
 This is not yet a complete replacement for the OpenCode, Pi, or oh-my-pi integrations.
 
 The engine is accessed only through its experimental public `/host` entry point.
@@ -64,7 +65,9 @@ service or API key is used.
 `.artifacts/profile-runtime`, then installs the packed bundle through dsh's real
 plugin manager into a temporary SDK profile. It checks native and PTC execution,
 automatic capture, context and tool recall after restart, repository isolation,
-and cancellation of an outstanding capture during normal shutdown. Its provider
+and cancellation of an outstanding capture during normal shutdown. It also checks
+two native compactions, failed-summary retry, prefix preservation and scoped anchors.
+Its provider
 is scripted; no inference endpoint is contacted. CI runs both commands on Windows
 and Linux. The larger CLI dependency installation is cached for local reruns.
 
@@ -156,6 +159,22 @@ public conversation text and session ownership at that boundary. Thinking, tool
 results, synthetic summaries and injected instructions are excluded from that
 transcript. Compaction does not renumber its capture cursor.
 
+### Compaction
+
+When the native compaction service is present at activation, the adapter supplies
+the engine's repository-scoped durable-memory anchor to requests tagged
+`compaction`. It appends a final instruction after dsh's replayed conversation and
+summary directive; it leaves the cached prefix, model selection, credentials,
+request cancellation and native checkpoint framing with dsh. This applies to the
+pinned basic backend's manual `/compact` and automatic summary path. Custom
+backends that bypass the native LLM request seam are not covered.
+
+Only a successful native `compaction/end` completes engine bookkeeping. Failure
+does not invalidate the memory context epoch; the next attempt obtains anchors
+again. The next context assembly waits for successful completion bookkeeping.
+Anchors add no inference request. Compaction-triggered extraction (`captureOnCompact`)
+is not wired in this adapter; regular background turn-end capture continues.
+
 The pinned CLI allows at most five seconds for **all** application cleanup and
 can exit immediately on a repeated interrupt. Shutdown stops admission, cancels
 unfinished inference, reports skipped queued work, and joins admitted local
@@ -188,10 +207,11 @@ dsh plugin --profile osi-eval remove @whollymindless/dsh-self-improvement
 - Tracked handler cleanup on cooperative plugin disposal, with no extra deadline.
 - Background capture through native transcript projections and model preparation,
   including timeout/cancellation and safe fixed provider-error diagnostics.
-- No compaction anchors, tool-result pulls, native slash commands, or usage
+- Scoped anchors in native model compaction, preserving dsh's own checkpoint flow.
+- No tool-result pulls, native memory slash commands, or usage
   receipts yet. No guarantee of cleanup after forced termination.
 
-The next implementation is native compaction anchors and the remaining delivery
-interfaces, alongside broader lifecycle and shared-store validation.
+The next implementation is the remaining delivery interfaces, alongside broader
+lifecycle and shared-store validation.
 Automatic capture now has native, package, full-profile and live-model coverage; this repository
 does not claim everyday-use readiness or a published npm release.
