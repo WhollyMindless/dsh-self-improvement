@@ -26,6 +26,7 @@ test('native capture: settled turn, model route, persistence, isolation, failure
     const controller = join(dirname(cli), 'profile-boot-QhDEDXsF.js');
     writeFileSync(controller, readFileSync(controller, 'utf8').replace('5e3', '50'));
     run('changed-host', { DSH_CAPTURE_UNVERIFIED_TEST: '1' });
+    run('failed-setup', { DSH_CAPTURE_SETUP_FAILURE_TEST: '1' });
   } finally {
     assert.ok(resolve(root).startsWith(resolve(tmpdir()) + sep));
     rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });

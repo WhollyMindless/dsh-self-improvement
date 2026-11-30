@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, readdirSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import fs from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { Context } from '@deepseek-ai/cordis';
 import Agents from '@deepseek-ai/dsh-agent';
@@ -103,100 +105,137 @@ try {
     async execute() { return readFileSync(join(project, 'README.md'), 'utf8'); },
   });
   const plugin = await import(process.env.DSH_ADAPTER_MODULE ?? '../../dist/index.js');
-  const fiber = ctx.plugin(plugin, { directory: project, options: { autoCapture: true,
-    ...(process.env.DSH_CAPTURE_TIMEOUT_TEST ? { captureRequestTimeoutMs: 1_000 } : {}) } });
-  await fiber;
-  assert.equal(ctx.tools.schemas().filter(t => t.name.startsWith('memory_')).length, 14);
-  const handles: Awaited<ReturnType<typeof ctx.agents.create>>[] = [];
-  const send = async (id: string, message = fact, directory = project) => {
-    const handle = await ctx.agents.create({ sessionId: SessionId(id), meta: { cwd: directory },
-      agentOptions: { provider: 'scripted', model: 'conversation-model' } });
-    handles.push(handle);
-    if (id.startsWith('long-')) {
-      const events = Array.from({ length: 45 }, (_, i) => handle.agent.session.append('user/message',
-        createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: `Earlier request ${i}` }] }), { surfaceOp: 'append' }));
-      if (id === 'long-compacted') handle.agent.session.append('user/message',
-        createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'SYNTHETIC_COMPACTION_SUMMARY' }] }),
-        { surfaceOp: { op: 'replace', startSeq: events[0].seq, endSeq: events[44].seq }, sourceEventSeqs: events.map(e => e.seq) });
-    }
-    handle.agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: message }] }));
-    await handle.agent.whenIdle();
-    return handle;
-  };
-  const recall = async (agent: (typeof handles)[number]['agent']) => {
-    const result = await ctx.tools.execute({ agent, signal: new AbortController().signal, calls: [
-      { type: 'tool-call', id: ToolCallId('recall'), name: 'memory_recall', arguments: JSON.stringify({ query: 'pnpm', max: 20 }) },
-    ] });
-    return JSON.stringify(result);
-  };
-  if (process.env.DSH_CAPTURE_UNVERIFIED_TEST) {
-    await send('unverified');
-    assert.equal(provider.requests.filter(r => r.purpose).length, 0);
+  if (process.env.DSH_CAPTURE_SETUP_FAILURE_TEST) {
+    const register = ctx.tools.register.bind(ctx.tools);
+    ctx.tools.register = (tool) => {
+      if (tool.name.startsWith('memory_')) throw new Error('scripted setup failure');
+      return register(tool);
+    };
+    await assert.rejects(plugin.apply(ctx), /scripted setup failure/);
     assert.match(evidence(), /auto_capture_disabled.*unverified_host_lifetime/);
-  } else if (process.env.DSH_CAPTURE_TIMEOUT_TEST) {
-    const count = finishes();
-    const done = receipt(lines => (lines.match(/ev=auto_capture_finish\b/g) ?? []).length > count);
-    await send('timeout');
-    const request = await held.get('timeout')!.entered.promise;
-    assert.match(await done, /reason=request_timeout/);
-    assert.ok(request.signal?.aborted);
-    held.get('timeout')!.release.resolve();
   } else {
-    let stops = 0;
-    ctx.on('agent/turn-stopping', ({ agent }) => {
-      if (agent.id === 'writer' && ++stops === 1) {
-        agent.steer(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'FINAL_STEERED_DETAIL' }] }));
+    const fiber = ctx.plugin(plugin, { directory: project, options: { autoCapture: true,
+      ...(process.env.DSH_CAPTURE_TIMEOUT_TEST ? { captureRequestTimeoutMs: 1_000 } : {}) } });
+    await fiber;
+    assert.equal(ctx.tools.schemas().filter(t => t.name.startsWith('memory_')).length, 14);
+    const handles: Awaited<ReturnType<typeof ctx.agents.create>>[] = [];
+    const send = async (id: string, message = fact, directory = project) => {
+      const handle = await ctx.agents.create({ sessionId: SessionId(id), meta: { cwd: directory },
+        agentOptions: { provider: 'scripted', model: 'conversation-model' } });
+      handles.push(handle);
+      if (id.startsWith('long-')) {
+        const events = Array.from({ length: 45 }, (_, i) => handle.agent.session.append('user/message',
+          createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: `Earlier request ${i}` }] }), { surfaceOp: 'append' }));
+        if (id === 'long-compacted') handle.agent.session.append('user/message',
+          createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'SYNTHETIC_COMPACTION_SUMMARY' }] }),
+          { surfaceOp: { op: 'replace', startSeq: events[0].seq, endSeq: events[44].seq }, sourceEventSeqs: events.map(e => e.seq) });
       }
-    });
-    const writer = await send('writer');
-    const request = await held.get('writer')!.entered.promise;
-    assert.equal(stops, 2);
-    assert.match(JSON.stringify(request.messages), /FINAL_STEERED_DETAIL/);
-    assert.equal(request.model, 'conversation-model');
-    assert.equal(request.provider, 'scripted');
-    const done = receipt(lines => /ev=auto_capture_finish\b/.test(lines));
-    held.get('writer')!.release.resolve();
-    await done;
-    assert.ok((await recall(writer.agent)).includes(fact), evidence());
-    const outsider = await send('foreign', 'pnpm dependency convention', foreign);
-    assert.ok(!(await recall(outsider.agent)).includes(fact));
-    // Disabling a verified capture plugin still preserves existing manual tools.
-    await fiber.dispose();
-    const readerFiber = ctx.plugin(plugin, { directory: project, options: { autoCapture: false } });
-    await readerFiber;
-    await send('reader', 'Which pnpm dependency convention should I use?');
-    assert.ok(provider.requests.at(-1)!.messages.some(m => m.role === 'system' && JSON.stringify(m).includes(fact)));
-    await readerFiber.dispose();
+      handle.agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: message }] }));
+      await handle.agent.whenIdle();
+      return handle;
+    };
+    const recall = async (agent: (typeof handles)[number]['agent']) => {
+      const result = await ctx.tools.execute({ agent, signal: new AbortController().signal, calls: [
+        { type: 'tool-call', id: ToolCallId('recall'), name: 'memory_recall', arguments: JSON.stringify({ query: 'pnpm', max: 20 }) },
+      ] });
+      return JSON.stringify(result);
+    };
+    if (process.env.DSH_CAPTURE_UNVERIFIED_TEST) {
+      const unverified = await send('unverified');
+      assert.equal(provider.requests.filter(r => r.purpose).length, 0);
+      assert.match(evidence(), /auto_capture_disabled.*unverified_host_lifetime/);
+      const status = await ctx.tools.execute({ agent: unverified.agent, signal: new AbortController().signal, calls: [
+        { type: 'tool-call', id: ToolCallId('status'), name: 'memory_status', arguments: '{}' },
+      ] });
+      assert.match(JSON.stringify(status), /dsh automatic capture: DISABLED — unverified host lifetime/);
+    } else if (process.env.DSH_CAPTURE_TIMEOUT_TEST) {
+      const count = finishes();
+      const done = receipt(lines => (lines.match(/ev=auto_capture_finish\b/g) ?? []).length > count);
+      await send('timeout');
+      const request = await held.get('timeout')!.entered.promise;
+      assert.match(await done, /reason=request_timeout/);
+      assert.ok(request.signal?.aborted);
+      held.get('timeout')!.release.resolve();
+    } else {
+      let stops = 0;
+      ctx.on('agent/turn-stopping', ({ agent }) => {
+        if (agent.id === 'writer' && ++stops === 1) {
+          agent.steer(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'FINAL_STEERED_DETAIL' }] }));
+        }
+      });
+      const writer = await send('writer');
+      const request = await held.get('writer')!.entered.promise;
+      assert.equal(stops, 2);
+      assert.match(JSON.stringify(request.messages), /FINAL_STEERED_DETAIL/);
+      assert.equal(request.model, 'conversation-model');
+      assert.equal(request.provider, 'scripted');
+      const done = receipt(lines => /ev=auto_capture_finish\b/.test(lines));
+      // Pause the actual filesystem publication after the answer, before persistence.
+      // This exercises the real engine's cleanup join without private engine imports.
+      const writing = Promise.withResolvers<void>();
+      const allowWrite = Promise.withResolvers<void>();
+      const originalWrite = fs.writeFile;
+      fs.writeFile = async (...args: Parameters<typeof fs.writeFile>) => {
+        if (String(args[0]).startsWith(process.env.OPENCODE_MEMORY_DIR!)
+          && String(args[1]).includes(fact)) { writing.resolve(); await allowWrite.promise; }
+        return originalWrite(...args);
+      };
+      syncBuiltinESMExports();
+      try {
+        held.get('writer')!.release.resolve();
+        await writing.promise;
+        let disposed = false;
+        const disposal = fiber.dispose().then(() => { disposed = true; });
+        await new Promise<void>(resolve => setImmediate(resolve));
+        assert.equal(disposed, false, 'shutdown must join a post-answer filesystem write');
+        allowWrite.resolve();
+        await disposal;
+        await done;
+      } finally { allowWrite.resolve(); fs.writeFile = originalWrite; syncBuiltinESMExports(); }
+      const afterWrite = ctx.plugin(plugin, { options: { autoCapture: false } });
+      await afterWrite;
+      assert.ok((await recall(writer.agent)).includes(fact), evidence());
+      const outsider = await send('foreign', 'pnpm dependency convention', foreign);
+      assert.ok(!(await recall(outsider.agent)).includes(fact));
+      await afterWrite.dispose();
+      // Disabling a verified capture plugin still preserves existing manual tools.
+      await fiber.dispose();
+      const readerFiber = ctx.plugin(plugin, { directory: project, options: { autoCapture: false } });
+      await readerFiber;
+      await send('reader', 'Which pnpm dependency convention should I use?');
+      assert.ok(provider.requests.at(-1)!.messages.some(m => m.role === 'system' && JSON.stringify(m).includes(fact)));
+      await readerFiber.dispose();
 
-    const override = ctx.plugin(plugin, { directory: project, options: { captureModel: 'lightweight/cheap-model' } });
-    await override;
-    const before = finishes();
-    const errored = receipt(lines => (lines.match(/ev=auto_capture_finish\b/g) ?? []).length > before);
-    await send('provider-error');
-    assert.match(await errored, /Capture provider request failed/);
-    const failed = provider.requests.filter(r => r.purpose).at(-1)!;
-    assert.equal(failed.provider, 'lightweight');
-    assert.equal(failed.model, 'cheap-model');
-    assert.ok(!evidence().includes(opaque));
-    for (const id of ['long-original', 'long-compacted']) {
-      const completed = finishes();
-      const late = receipt(lines => (lines.match(/ev=auto_capture_finish\b/g) ?? []).length > completed);
-      await send(id, 'LATE_USER_FACT_46: Always use pnpm when maintaining repository scripts.');
-      await late;
-      assert.ok(provider.requests.some(r => r.sessionId === id && r.purpose));
+      const override = ctx.plugin(plugin, { directory: project, options: { captureModel: 'lightweight/cheap-model' } });
+      await override;
+      const before = finishes();
+      const errored = receipt(lines => (lines.match(/ev=auto_capture_finish\b/g) ?? []).length > before);
+      await send('provider-error');
+      assert.match(await errored, /Capture provider request failed/);
+      const failed = provider.requests.filter(r => r.purpose).at(-1)!;
+      assert.equal(failed.provider, 'lightweight');
+      assert.equal(failed.model, 'cheap-model');
+      assert.ok(!evidence().includes(opaque));
+      for (const id of ['long-original', 'long-compacted']) {
+        const completed = finishes();
+        const late = receipt(lines => (lines.match(/ev=auto_capture_finish\b/g) ?? []).length > completed);
+        await send(id, 'LATE_USER_FACT_46: Always use pnpm when maintaining repository scripts.');
+        await late;
+        assert.ok(provider.requests.some(r => r.sessionId === id && r.purpose));
+      }
+      await send('shutdown');
+      const pending = await held.get('shutdown')!.entered.promise;
+      await send('queued-at-shutdown');
+      await override.dispose();
+      assert.ok(pending.signal?.aborted, 'shutdown must cancel the provider signal');
+      assert.match(evidence(), /reason=host_shutdown/);
+      assert.match(evidence(), /ev=auto_capture_skipped.*reason=host_shutdown/);
+      held.get('shutdown')!.release.resolve();
+      await new Promise<void>(resolve => setImmediate(resolve));
+      assert.equal(provider.requests.filter(r => r.sessionId === 'queued-at-shutdown' && r.purpose).length, 0);
+      assert.ok(!evidence().includes(opaque));
     }
-    await send('shutdown');
-    const pending = await held.get('shutdown')!.entered.promise;
-    await send('queued-at-shutdown');
-    await override.dispose();
-    assert.ok(pending.signal?.aborted, 'shutdown must cancel the provider signal');
-    assert.match(evidence(), /reason=host_shutdown/);
-    assert.match(evidence(), /ev=auto_capture_skipped.*reason=host_shutdown/);
-    held.get('shutdown')!.release.resolve();
-    await new Promise<void>(resolve => setImmediate(resolve));
-    assert.equal(provider.requests.filter(r => r.sessionId === 'queued-at-shutdown' && r.purpose).length, 0);
-    assert.ok(!evidence().includes(opaque));
+    await fiber.dispose();
+    for (const handle of handles) await handle.dispose();
   }
-  await fiber.dispose();
-  for (const handle of handles) await handle.dispose();
 } finally { await ctx.fiber.dispose(); }

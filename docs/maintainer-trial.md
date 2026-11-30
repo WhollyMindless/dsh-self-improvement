@@ -23,7 +23,7 @@ npm run check
 npm run test:profile
 ```
 
-The first command suite builds and typechecks the code, then runs seven test
+The first command suite builds and typechecks the code, then runs eight test
 cases covering native dispatch, the real agent loop, capture, transcript
 projection, provider completion, compaction and installation outside the checkout.
 The profile suite installs dsh and pnpm itself, packs the adapter, and installs it

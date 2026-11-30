@@ -44,16 +44,21 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for source references, test coverage, and g
 
 ## Build and verify
 
-Install Node and Git, then:
+Install **Node >=24.9.0** (tested: **24.15.0**, pinned in `.nvmrc`) and Git, then:
 
 ```sh
 git clone https://github.com/WhollyMindless/dsh-self-improvement.git
 cd dsh-self-improvement
+node --version
 npm ci
 npm run check
 npm run test:profile
 npm pack
 ```
+
+With nvm, run `nvm install` / `nvm use` in the checkout first. Build and test
+commands reject older Node versions with the required version before loading
+dependencies. Passing some tests on Node 22 does not establish dsh compatibility.
 
 `npm run check` typechecks both the adapter and its tests, then exercises real
 Cordis/session/system-prompt/tool-executor packages and the real dsh agent loop.
@@ -124,6 +129,10 @@ dsh session's working directory and the engine's repository identity rules;
 the harness name does not partition memories. Explicit global memories are shared
 across projects. Project memories remain limited to their repository.
 
+There is no `config.directory` option. Legacy profiles containing that field are
+ignored for ownership. A session without a known `header.cwd` cannot write project
+memory; setting a storage directory does not give that session a repository owner.
+
 Try an ordinary repository read followed by a model call to `memory_remember`,
 then `memory_recall` from a new session in the same repository. The write gates
 still apply. The next request's system prompt can include relevant memories.
@@ -151,6 +160,16 @@ Omit `captureModel` to use the model recorded for the captured turn. Set
 Each admitted extraction adds a separate, tool-free inference request. The engine
 owns cooldowns, request deadlines and capture-cost evidence; the adapter does not
 add a retry policy or switch models on its own.
+
+Call the native **`memory_status`** tool to check this running adapter's capture
+availability. Its first line distinguishes enabled eligibility, explicitly disabled
+configuration, and an unverified launcher, including the corrective action. This
+is current adapter state, not a claim that an eligible capture produced a memory.
+An unverified launcher also emits an `auto_capture_disabled` evidence receipt
+before engine setup, so a later setup failure does not skip reporting. Receipt
+persistence is best-effort if the store itself is unwritable; the fixed startup
+warning remains available. No transcript, memory content, credentials or raw
+provider errors are included in that diagnostic.
 
 For a slow local model, increase `captureRequestTimeoutMs` and the dsh provider's
 request/stream-idle budgets as appropriate. The live evaluation used a 30-minute
@@ -189,6 +208,16 @@ continue remote work or billing; its late answer cannot be saved. Forced exit ca
 bypass cleanup. In particular, an immediate-exit or single-shot session cannot
 rely on a final automatic capture. Use an awaited manual memory write when that
 guarantee is needed.
+
+There is **no guaranteed local-write duration** within the host's five-second
+whole-application limit. Once the adapter receives shutdown it rejects an
+unfinished provider response, even if that response later arrives at 4.9 seconds.
+An answer already accepted by the engine is different: its admitted write is
+joined until it finishes, but filesystem contention, slow storage or other
+plugins can consume the host's remaining time. Forced exit can still interrupt
+it. Tests pause a real post-answer filesystem publication and verify that disposal
+waits and the memory is readable afterward; they do not certify a 100 ms write
+budget or persistence under forced termination. No adapter teardown timer is added.
 
 Lifetime verification checks the exact published CLI artifacts against the audited
 release and requires the standard CLI entry point. Custom SDK launchers and new

@@ -31,8 +31,8 @@
     "dsh": "0.2.2-rc.5"
   },
   "scripts": {
-    "build": "tsc && esbuild src/index.ts --bundle --format=esm --platform=node --packages=external --outfile=dist/index.js",
-    "test": "node --import tsx --test test/*.test.ts",
+    "build": "node scripts/check-node.mjs && tsc && esbuild src/index.ts --bundle --format=esm --platform=node --packages=external --outfile=dist/index.js",
+    "test": "node scripts/check-node.mjs && node --import tsx --test test/*.test.ts",
     "test:profile": "npm run build && node scripts/test-profile.mjs",
     "check": "npm run build && tsc -p tsconfig.test.json && npm test",
     "prepack": "npm run build"

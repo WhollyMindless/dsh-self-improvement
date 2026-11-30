@@ -3,7 +3,7 @@ import { joinAssistantStreamText } from '@deepseek-ai/dsh-llm';
 import { SessionId } from '@deepseek-ai/dsh-session';
 import type {} from '@deepseek-ai/dsh-session-projection';
 import { z } from 'zod';
-import type { CaptureLifetime, CaptureTranscript, MemoryCaptureHost, SessionModelRef } from 'opencode-self-improvement/host';
+import type { CaptureLifetime, CaptureTranscript, MemoryCaptureHost, SessionModelRef, CaptureSkipReason } from 'opencode-self-improvement/host';
 
 declare module '@deepseek-ai/dsh-llm' {
   interface LlmRequestPurposeMap { 'osi-memory-capture': true }
@@ -15,12 +15,11 @@ const stateSchema = z.object({
 });
 type State = z.infer<typeof stateSchema>;
 type Snapshot = { sessionID: string; directory: string; transcript: CaptureTranscript; model: SessionModelRef | null };
-type SkipReason = 'host_shutdown' | 'capture_unavailable' | 'queue_full';
 
 /** Own only host translation. Selection, cooldowns, redaction and gates are core policy. */
 export async function createCapture(ctx: Context, lifetime: CaptureLifetime,
   identify: (sessionID: string, directory: string) => void,
-  skipped: (sessionID: string, reason: SkipReason) => void) {
+  skipped: (sessionID: string, reason: CaptureSkipReason) => void) {
   const projection = await ctx.sessionProjections.register({
     key: 'osiCapture', stateVersion: 1, stateSchema,
     init: (): State => ({ model: null, messages: [] }),

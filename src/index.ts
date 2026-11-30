@@ -15,7 +15,6 @@ export const EXPECTED_API_VERSION = '0.1.0';
 let engineImport: Promise<typeof import('opencode-self-improvement/host')> | undefined;
 
 export interface Config {
-  directory?: string;
   options?: MemorySetupOptions['options'];
 }
 
@@ -49,9 +48,17 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
         (sessionID, reason) => engine.reportCaptureSkipped('dsh', sessionID, reason));
     } else {
       unverified = true;
+      // Record the decision even if subsequent engine setup fails. Persistence
+      // is best-effort when the evidence store itself cannot be written.
+      engine.reportCaptureDisabled('dsh');
       console.warn('[dsh-self-improvement] Automatic capture disabled: installed dsh shutdown contract could not be verified. Manual memory tools and context remain available.');
     }
   }
+  const captureStatus = capture
+    ? 'dsh automatic capture: enabled for eligible completed turns (verified launcher; engine gates apply).'
+    : unverified
+      ? 'dsh automatic capture: DISABLED — unverified host lifetime. Use the pinned standard CLI; manual tools and context remain available.'
+      : 'dsh automatic capture: DISABLED by configuration (autoCapture: false).';
   const host: MemoryHost = {
     apiVersion: EXPECTED_API_VERSION,
     harness: 'dsh',
@@ -82,7 +89,8 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
               identity(exec.agent);
               return track(tool.execute(args, {
                 sessionID: exec.agent.id, callID: exec.callId,
-              }).then(result => result.content));
+              }).then(result => tool.name === 'memory_status'
+                ? `${captureStatus}\n\n${result.content}` : result.content));
             },
           }));
         } });
@@ -156,9 +164,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
     capture: capture?.host ?? { subscribedEvents: [] },
   };
   const runtime = await engine.setupMemory(host, {
-    directory: config.directory,
     options: { ...config.options, autoCapture: capture !== undefined && config.options?.autoCapture !== false },
   }).catch(error => { capture?.stop(); throw error; });
-  if (unverified) engine.reportCaptureDisabled('dsh');
   ctx.effect(() => () => runtime.dispose());
 }

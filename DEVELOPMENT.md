@@ -189,7 +189,7 @@ backend. Tests assert a trailing scoped anchor, unchanged system prefix and tool
 schemas, successful retry after a scripted summary failure, no completion receipt
 for failure, one receipt per success, and a prior file detail still present in the
 native checkpoint on the next summarization. A foreign project receives no anchor.
-The profile test is separate from the seven smaller tests because of its larger
+The profile test is separate from the eight smaller tests because of its larger
 installation; both run in CI.
 
 `test/compaction.test.ts` checks the translation boundary with real native event
@@ -224,3 +224,41 @@ observations of that provider, not adapter performance thresholds.
 
 This repository establishes a place to do that work. It does not claim those
 remaining behaviors are implemented or that the public API is stable.
+
+## Maintainer review follow-up (2026-11-30)
+
+The review of `317a08a` exposed a configured-directory fallback despite the
+session lookup itself having no fallback. `Config.directory` and its forwarding
+to engine setup have been removed. Native and installed-package tests retain
+that legacy field in an untyped profile, establish read evidence for an ownerless
+session, and prove its project write is refused and cannot appear in another
+session's recall. Reintroducing the forwarding makes the new assertion fail.
+
+`.nvmrc` selects the tested Node `24.15.0`; a dependency-free version check rejects
+Node below `24.9.0` before build or tests load the SDK. A boundary test covers
+Node 20, 22, 24.8, 24.9, the tested version and the next major version. This is a
+version-check test, not a claim of SDK compatibility on an untested Node release.
+
+Native `memory_status` now prefixes the engine report with this adapter's capture
+availability and, when necessary, the unverified-launcher reason and corrective
+action. The unverified-lifetime receipt is emitted before engine setup; a test
+forces tool registration to fail and verifies that the receipt still exists.
+Capture skip reasons use the engine's exported `CaptureSkipReason` type.
+
+Compaction preparation is keyed by native session objects in a weak map. Abort,
+provider error, early stream closure, a new compaction, turn end and session
+disposal clear abandoned preparation. The regression test rejects a later stale
+completion and permits a fresh retry; restoring the old session-id set fails it.
+
+The capture fixture also pauses the real filesystem publication after a model
+answer, starts disposal, verifies that disposal remains pending, then releases the
+write and verifies persistence. The packed adapter repeats this test under plain
+Node. Removing the awaited Cordis cleanup join fails the new assertion. This
+proves the cooperative join, not a maximum write duration: the five-second host
+ceiling can still interrupt an accepted write, and answers arriving after
+cancellation are rejected. No teardown timer was added.
+
+Validation: `npm run check` passed all eight tests; `npm run test:profile` passed
+all twelve installed CLI scenarios in native and PTC modes. The three deliberate
+regressions above each failed at their intended assertion and were reverted.
+These checks used scripted providers and temporary stores, not live inference.

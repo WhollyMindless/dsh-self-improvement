@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { getEventListeners } from 'node:events';
 import { Context } from '@deepseek-ai/cordis';
 import Sessions, { SessionId } from '@deepseek-ai/dsh-session';
 import Llm from '@deepseek-ai/dsh-llm';
@@ -34,8 +35,10 @@ test('native compaction seam preserves prefix/routing, gates completion, and awa
       },
     };
     const requests: GenerateOptions<string>[] = [];
+    let providerFailure = false;
     ctx.on('llm/stream', async function* (request) {
       requests.push(request);
+      if (providerFailure) throw new Error('scripted provider failure');
       yield { type: 'finish', reason: { kind: 'stop' } };
     });
     // Register preparation after a terminal provider to reproduce asynchronous
@@ -80,6 +83,37 @@ test('native compaction seam preserves prefix/routing, gates completion, and awa
     release.resolve(); await waiting;
     assert.equal(events.filter(e => e.phase === 'complete').length, 1);
 
+    completion = undefined;
+    const completeCount = () => events.filter(e => e.phase === 'complete').length;
+    const rejectStaleCompletion = async () => {
+      const before = completeCount();
+      session.append('compaction/end', { compactionId: CompactionId('stale'), turn: null });
+      await integration.settled(session.id);
+      assert.equal(completeCount(), before, 'abandoned preparation must not complete a later transaction');
+    };
+    const cancelled = new AbortController();
+    await stream({ ...makeRequest(), signal: cancelled.signal });
+    cancelled.abort(); // No compaction/end: cancellation after the provider answered.
+    await rejectStaleCompletion();
+    providerFailure = true;
+    await assert.rejects(stream(makeRequest()), /scripted provider failure/);
+    providerFailure = false;
+    await rejectStaleCompletion();
+    const iterator = ctx.llm.stream(makeRequest() as GenerateOptions)[Symbol.asyncIterator]();
+    await iterator.next();
+    await iterator.return?.();
+    await rejectStaleCompletion();
+    await stream(makeRequest());
+    session.append('compaction/start', { compactionId: CompactionId('new-transaction'), turn: null });
+    await rejectStaleCompletion();
+    await stream(makeRequest());
+    ctx.emit('session/disposed', session);
+    await rejectStaleCompletion();
+    await stream(makeRequest());
+    session.append('compaction/end', { compactionId: CompactionId('retry-success'), turn: null });
+    await integration.settled(session.id);
+    assert.equal(completeCount(), 2, 'a fresh retry still completes');
+
     const count = events.length;
     await stream(makeRequest(SessionId('unknown')));
     await stream({ ...makeRequest(), purpose: undefined });
@@ -89,7 +123,12 @@ test('native compaction seam preserves prefix/routing, gates completion, and awa
     const sent = requests.length;
     await assert.rejects(stream({ ...makeRequest(), signal: abort.signal }));
     assert.equal(requests.length, sent, 'cancelled preparation cannot dispatch inference');
+    prepare = undefined;
+    const disposalSignal = new AbortController().signal;
+    await stream({ ...makeRequest(), signal: disposalSignal });
+    assert.equal(getEventListeners(disposalSignal, 'abort').length, 1);
     integration.dispose();
+    assert.equal(getEventListeners(disposalSignal, 'abort').length, 0, 'disposal releases abort listeners');
     await stream(makeRequest());
     assert.equal(requests.at(-1)?.messages.length, 1, 'disposal removes the request hook');
   } finally { await ctx.fiber.dispose(); }
