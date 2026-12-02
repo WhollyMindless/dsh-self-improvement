@@ -21,9 +21,10 @@ No other adapter's implementation is imported or copied. The engine retains
 ownership of storage, write gates, recall, scope, and memory policy.
 
 Tracking: [upstream issue #621](https://github.com/abogartz/opencode-self-improvement/issues/621).
-The public API is under review in
-[#601](https://github.com/abogartz/opencode-self-improvement/pull/601); this repository
-does not imply upstream acceptance of an external-adapter distribution model.
+The experimental public API shipped in `opencode-self-improvement@0.42.0` through
+[#601](https://github.com/abogartz/opencode-self-improvement/pull/601). External-adapter
+publication and long-term ownership remain undecided in
+[#641](https://github.com/abogartz/opencode-self-improvement/issues/641).
 
 ## Development baseline
 
@@ -31,16 +32,17 @@ does not imply upstream acceptance of an external-adapter distribution model.
 | --- | --- |
 | dsh and its SDK packages | `0.2.2-rc.5` |
 | Cordis | `4.1.0` |
-| Engine | commit `b90217958c7e958e9a3b96f6ede23e8c22cc7bbe` from #601 |
+| Engine | npm `opencode-self-improvement@0.42.0` |
 | Adapter API | exact `0.1.0` |
 | Node | dsh requires `>=24.9.0`; locally tested with `24.15.0` |
 
-The engine is an explicit peer installed from a pinned public source archive,
-not a local checkout or an unpublished file on the author's machine.
-Its package version is `0.41.1`, but
-the npm release with that number does **not** provide this experimental API.
-Do not replace the dependency with `opencode-self-improvement@0.41.1`.
+The engine is an explicit peer pinned to the published npm release `0.42.0`.
+Development and installed consumers use that same registry artifact; no engine
+source archive is required. Older releases such as `0.41.1` do not export `/host`
+and cannot activate this adapter.
 See [DEVELOPMENT.md](DEVELOPMENT.md) for source references, test coverage, and gaps.
+The [registry validation record](docs/validation-2026-12-02.md) documents the
+Windows npm and pnpm checks against `0.42.0` and their limits.
 
 ### Version checks and engine upgrades
 
@@ -57,14 +59,15 @@ published `0.41.1` package, which lacks `/host`. A fast test prevents adopting t
 engine's version as the adapter's expectation. Matching-version behavior is
 covered by the native, packaged and installed CLI tests below.
 
-For an engine upgrade, deliberately update the exact peer, development artifact
+For an engine upgrade, deliberately update the exact peer, development dependency
 pin and lockfile, then run `npm run check` and `npm run test:profile`. Keep the
 adapter API expectation unchanged unless deliberately adopting a new contract.
 Even with the same API version, every candidate engine must pass those behavioral
-tests. Before a registry release is claimed compatible, both clean npm installation
-and the pnpm-backed profile installation must use that registry artifact. Our
-current source-pin tests do not establish a published upgrade path or compatibility
-between different engine versions sharing a store.
+tests. Both clean npm installation and the pnpm-backed profile installation must
+use that registry artifact. The npm test checks the resolved tarball and integrity;
+the profile test checks its installed engine version before running scenarios.
+These checks do not establish in-place upgrades of an existing profile or
+compatibility between different engine versions sharing a store.
 
 ## Build and verify
 
@@ -115,11 +118,11 @@ the OpenCode TUI. These packaging details need resolution before a stable releas
 
 Use **dsh `0.2.2-rc.5`**, **pnpm `11.28.5` on PATH**, and an isolated profile and
 memory store for evaluation. From the built checkout, initialize a profile and
-install both the engine archive and adapter directly:
+install both the released engine and packed adapter directly:
 
 ```sh
 dsh --profile osi-eval --from-default-profile web --dump-config
-dsh plugin --profile osi-eval add --ignore-scripts opencode-self-improvement@https://codeload.github.com/WhollyMindless/opencode-self-improvement/tar.gz/b90217958c7e958e9a3b96f6ede23e8c22cc7bbe ./whollymindless-dsh-self-improvement-0.0.1.tgz
+dsh plugin --profile osi-eval add --ignore-scripts opencode-self-improvement@0.42.0 ./whollymindless-dsh-self-improvement-0.0.1.tgz
 dsh --profile osi-eval --dump-config
 dsh --profile osi-eval
 ```
@@ -131,10 +134,9 @@ profile. Configure a provider/model in that profile using dsh's normal settings.
 The automated and live checks use the shipped **SDK** template with the standard
 CLI entry point, not the interactive web UI.
 
-The direct engine install is necessary because pnpm's default security policy
-rejects a source archive as a transitive dependency. `--ignore-scripts` avoids an
-unapproved transitive esbuild build hook; the tested paths work with the installed
-platform binaries. Neither step disables pnpm's security policy. If an earlier
+Installing the engine explicitly selects the exact tested peer. `--ignore-scripts`
+avoids an unapproved transitive esbuild build hook; the tested paths work with the
+installed platform binaries. pnpm's default security policy remains enabled. If an earlier
 failed install saved the adapter in the profile manifest without activating its
 bundle, remove it with `dsh plugin --profile osi-eval remove
 @whollymindless/dsh-self-improvement`, then rerun the add command. Verify that the

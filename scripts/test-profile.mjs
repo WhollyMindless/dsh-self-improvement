@@ -45,11 +45,18 @@ function until(dir, predicate) {
 try {
   const packed = JSON.parse(npm(['pack', '--ignore-scripts', '--json', '--pack-destination', root], repo))[0];
   const manifest = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
+  const engineVersion = manifest.peerDependencies['opencode-self-improvement'];
+  assert.match(engineVersion, /^\d+\.\d+\.\d+$/);
+  assert.equal(manifest.devDependencies['opencode-self-improvement'], engineVersion);
   dsh(['--profile', profile, '--from-default-profile', 'sdk', '--dump-config']);
   // Exercise the documented bundle flow and pnpm's default security policy.
   console.log('Installing packed adapter and engine peer into a fresh dsh profile');
   dsh(['plugin', '--profile', profile, 'add', '--ignore-scripts',
-    `opencode-self-improvement@${manifest.devDependencies['opencode-self-improvement']}`, join(root, packed.filename)]);
+    `opencode-self-improvement@${engineVersion}`, join(root, packed.filename)]);
+  const installedEngine = JSON.parse(readFileSync(join(home, 'profiles', profile,
+    'node_modules/opencode-self-improvement/package.json'), 'utf8'));
+  assert.equal(installedEngine.version, engineVersion, 'the fresh pnpm profile must use the registry release');
+  console.log(`Installed engine ${installedEngine.version} through the pnpm-backed plugin manager`);
   const config = dsh(['--profile', profile, '--dump-config']);
   assert.match(config, /id: osi-memory/);
   for (const mode of ['native', 'ptc']) {

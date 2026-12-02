@@ -5,11 +5,12 @@ native memory tools, context injection, background automatic capture and
 compaction anchors. It is independently maintained and uses only the engine's
 public `/host` API. It does not require copying an adapter into the engine repo.
 
-The engine API is still under review in
+The experimental engine API shipped in `opencode-self-improvement@0.42.0` through
 [upstream PR #601](https://github.com/abogartz/opencode-self-improvement/pull/601).
-Use the source revision below until an appropriate release exists. The repository
-is public; `private: true` in `package.json` intentionally prevents accidental npm
-publication. There is no published adapter package yet.
+Use that exact registry release below. `private: true` in `package.json`
+intentionally prevents accidental npm publication of this adapter. There is no
+published adapter package yet; publication and long-term ownership are tracked in
+[#641](https://github.com/abogartz/opencode-self-improvement/issues/641).
 
 ## Reproduce the installed integration without credentials
 
@@ -44,6 +45,8 @@ CI runs these commands on Windows and Linux:
 [Adapter checks](https://github.com/WhollyMindless/dsh-self-improvement/actions/workflows/ci.yml).
 See the [live-provider validation record](validation-2026-11-29.md) for the
 separate installed-CLI trial with real inference, including its limits.
+The [registry validation record](validation-2026-12-02.md) covers fresh npm and
+pnpm installations against engine `0.42.0` using scripted providers on Windows.
 
 ## Pins for an independent installation
 
@@ -52,13 +55,13 @@ separate installed-CLI trial with real inference, including its limits.
 | dsh CLI and SDK | `0.2.2-rc.5` |
 | Node | `>=24.9.0`; tested on `24.15.0` |
 | pnpm | `11.28.5` |
-| Engine | `b90217958c7e958e9a3b96f6ede23e8c22cc7bbe` |
+| Engine | npm `opencode-self-improvement@0.42.0` |
 | Adapter API | exact `0.1.0` |
 
-The engine's package version is `0.41.1`, but the npm release with that number
-does **not** contain this API. Install the documented public source archive
-explicitly alongside the adapter. The engine version assertion runs before
-registration or store setup.
+Install the registry engine explicitly alongside the packed adapter. No engine
+source checkout or archive is needed. The adapter checks API `0.1.0` before
+registration or store setup; older releases without `/host`, including `0.41.1`,
+are rejected.
 
 ## Manual evaluation with a configured model
 
@@ -95,7 +98,7 @@ the engine and packed adapter:
 
 ```sh
 dsh --profile osi-eval --from-default-profile web --dump-config
-dsh plugin --profile osi-eval add --ignore-scripts opencode-self-improvement@https://codeload.github.com/WhollyMindless/opencode-self-improvement/tar.gz/b90217958c7e958e9a3b96f6ede23e8c22cc7bbe ./whollymindless-dsh-self-improvement-0.0.1.tgz
+dsh plugin --profile osi-eval add --ignore-scripts opencode-self-improvement@0.42.0 ./whollymindless-dsh-self-improvement-0.0.1.tgz
 dsh --profile osi-eval --dump-config
 dsh --profile osi-eval
 ```
@@ -146,8 +149,9 @@ until their lifetime guarantees have been verified.
   combinations and forced termination are not certified.
 - The cross-host store test uses an independent public-API reference host.
   A live OpenCode/Pi-to-dsh round trip is still useful integration evidence.
-- Only the pinned host/API pair is supported. Stable release packaging awaits
-  the upstream API decision and a released engine package containing it.
+- Only the pinned host/engine/API combination is tested. The API remains
+  experimental. Adapter publication and ownership are undecided; existing-profile
+  upgrades and mixed-engine-version stores are not covered by fresh-install tests.
 
 For review, the main questions are whether the public interface is sufficient,
 whether installation into the intended profile works, and whether ownership,
