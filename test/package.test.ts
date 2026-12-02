@@ -19,11 +19,12 @@ test('packed adapter installs outside checkout and runs under plain Node', async
     assert.ok(packed.files.some((f: { path: string }) => f.path === 'cordis.patch.yml'));
     assert.ok(!packed.files.some((f: { path: string }) => /(^|\/)(test|node_modules|\.artifacts)\//.test(f.path)));
     const source = JSON.parse(readFileSync('package.json', 'utf8'));
-    // The experimental API is not in the same-version npm release. Install
-    // this direct peer explicitly; pnpm rejects transitive source archives.
+    // Exercise the documented registry peer, not a source checkout or archive.
     assert.equal(source.dependencies['opencode-self-improvement'], undefined);
     assert.match(source.peerDependencies['opencode-self-improvement'], /^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/,
       'pin an exact engine peer, not a compatibility range');
+    assert.equal(source.devDependencies['opencode-self-improvement'], source.peerDependencies['opencode-self-improvement'],
+      'development and installed consumers must use the same registry release');
     const engine = `opencode-self-improvement@${source.devDependencies['opencode-self-improvement']}`;
     writeFileSync(join(root, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
     npm(['install', '--ignore-scripts', '--no-audit', '--no-fund', join(root, packed.filename),
@@ -33,6 +34,13 @@ test('packed adapter installs outside checkout and runs under plain Node', async
     const manifest = JSON.parse(readFileSync(join(root, 'node_modules/@whollymindless/dsh-self-improvement/package.json'), 'utf8'));
     assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
     const installedEngine = join(root, 'node_modules/opencode-self-improvement');
+    const lockedEngine = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8'))
+      .packages['node_modules/opencode-self-improvement'];
+    const expectedEngine = JSON.parse(readFileSync('package-lock.json', 'utf8'))
+      .packages['node_modules/opencode-self-improvement'];
+    assert.equal(lockedEngine.resolved,
+      `https://registry.npmjs.org/opencode-self-improvement/-/opencode-self-improvement-${source.peerDependencies['opencode-self-improvement']}.tgz`);
+    assert.equal(lockedEngine.integrity, expectedEngine.integrity, 'the clean consumer must install the pinned registry artifact');
     assert.equal(JSON.parse(readFileSync(join(installedEngine, 'package.json'), 'utf8')).version,
       source.peerDependencies['opencode-self-improvement'], 'the installed engine must satisfy the exact peer');
     // Compile only the test driver. The installed adapter loads its TS engine
@@ -82,8 +90,8 @@ test('packed adapter installs outside checkout and runs under plain Node', async
       }
     } finally { replaceVersion(original); }
 
-    // Exercise the actual registry artifact that has the same package version
-    // but lacks /host. No dependency-tree or manifest imitation of this failure.
+    // Exercise an actual older registry artifact that lacks /host.
+    // No dependency-tree or manifest imitation of this failure.
     const legacy = join(root, 'legacy-engine');
     mkdirSync(legacy);
     const registry = JSON.parse(npm(['pack', 'opencode-self-improvement@0.41.1', '--ignore-scripts',

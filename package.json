@@ -50,7 +50,7 @@
     "@deepseek-ai/dsh-session-projection": "0.2.2-rc.5",
     "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
-    "opencode-self-improvement": "0.41.1"
+    "opencode-self-improvement": "0.42.0"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-compaction": { "optional": true }
@@ -68,7 +68,7 @@
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
     "@types/node": "24.10.1",
     "esbuild": "0.27.0",
-    "opencode-self-improvement": "https://codeload.github.com/WhollyMindless/opencode-self-improvement/tar.gz/b90217958c7e958e9a3b96f6ede23e8c22cc7bbe",
+    "opencode-self-improvement": "0.42.0",
     "typescript": "7.0.2"
   },
   "dsh": {

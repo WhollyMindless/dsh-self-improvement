@@ -1,5 +1,11 @@
 # Development notes
 
+> [!WARNING]
+> **This repository is deprecated.** Development continues in
+> [abogartz/ocsi-dsh](https://github.com/abogartz/ocsi-dsh).
+> These notes record the historical prototype and its validation; use the
+> maintainer's repository for current development guidance and outstanding work.
+
 ## Revisions used
 
 Initial work used dsh tag
@@ -7,9 +13,8 @@ Initial work used dsh tag
 commit `9c2670d3bce5275e0d1610272958121af87787bb`, and the corresponding npm SDK
 packages. Cordis is `4.1.0`.
 
-The memory engine pin is
-[`b9021795`](https://github.com/WhollyMindless/opencode-self-improvement/commit/b90217958c7e958e9a3b96f6ede23e8c22cc7bbe),
-the experimental public API branch with the Node-only consumer fix for
+The memory engine pin is the published npm package `opencode-self-improvement@0.42.0`,
+which includes the experimental public API and the Node-only consumer fix for
 [upstream #623](https://github.com/abogartz/opencode-self-improvement/issues/623).
 `assertAdapterApiVersion('0.1.0')` runs before registration or store setup.
 Any change to the engine or host pin requires rerunning native and package tests.
@@ -25,6 +30,8 @@ before any native adapter SDK or Bun declarations are installed.
 Validation against this pin on Node 24.15.0: `npm run check` passes both
 typechecks and all nine native/package tests; `npm run test:profile` passes
 all twelve installed CLI scenarios across native and PTC execution.
+See the [registry validation record](docs/validation-2026-12-02.md) for the
+fresh-install evidence and the distinction from an existing-profile upgrade.
 
 ## Implemented boundary
 
@@ -117,13 +124,14 @@ waterfall before a late listener. Prepending preparation puts anchors before the
 downstream provider and observers. Minimal profiles without a compaction service
 retain an explicit `unavailable` declaration and ordinary memory functionality.
 
-The engine is an explicit peer, with the source archive pinned as a development
-dependency and in the installation instructions. The full profile's pnpm rejects
-that archive when it is a transitive production dependency. Installing it directly
-keeps pnpm's default `blockExoticSubdeps` protection. The profile test also skips
-dependency scripts: the exercised engine/tsx paths work with esbuild's installed
-platform binary, without approving a transitive build hook. The package version
-alone cannot identify this experimental API; its exact source revision still matters.
+The engine is an explicit peer and development dependency pinned to the same
+registry release. The npm consumer test checks the resolved registry tarball and
+integrity against the development lockfile. The pnpm-backed profile test installs
+the engine explicitly and checks its installed version before running the CLI.
+The profile test skips dependency scripts: the exercised engine/tsx paths work
+with esbuild's installed platform binary, without approving a transitive build
+hook or changing pnpm's default security policy. The adapter still independently
+asserts the experimental API version at activation.
 
 Reference documents from the pinned dsh tree:
 
@@ -231,9 +239,9 @@ observations of that provider, not adapter performance thresholds.
    Custom SDK launchers currently retain manual tools/context only.
 5. Add tool-result delivery/observation, shell failure
    evidence, and usage receipts where dsh supplies the necessary guarantees.
-6. Settle release packaging after upstream #601 is accepted and the API is
-   published. Replace the source archive pin with an exact released package, then
-   test upgrades and incompatibility failures from a genuinely separate release.
+6. Settle adapter publication and long-term ownership in upstream #641. The engine
+   is now a registry pin; in-place profile upgrades and mixed-engine-version store
+   compatibility still need separate validation before claiming an upgrade path.
 
 This repository establishes a place to do that work. It does not claim those
 remaining behaviors are implemented or that the public API is stable.
