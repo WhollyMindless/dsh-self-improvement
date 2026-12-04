@@ -1,6 +1,6 @@
 # Adapter boundaries
 
-This repository is an experimental, independent dsh adapter for
+This repository is an independent dsh adapter for
 opencode-self-improvement. Read README.md and DEVELOPMENT.md before changes.
 
 - Import the memory engine only through its public /host or /status exports.

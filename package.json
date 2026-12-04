@@ -2,7 +2,7 @@
   "name": "ocsi-dsh",
   "version": "0.0.1",
   "type": "module",
-  "description": "Experimental external dsh adapter for opencode-self-improvement",
+  "description": "External dsh adapter for opencode-self-improvement",
   "license": "MIT",
   "repository": "github:abogartz/ocsi-dsh",
   "keywords": [

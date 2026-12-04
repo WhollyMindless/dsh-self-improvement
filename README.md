@@ -92,6 +92,3 @@ in [issue #641](https://github.com/abogartz/opencode-self-improvement/issues/641
 attribution through the fork history. Ongoing tracking lives in
 [issue #621](https://github.com/abogartz/opencode-self-improvement/issues/621)
 (dsh adapter tracking).
-
-For an evaluation walkthrough without credentials, start with the
-[maintainer trial guide](docs/maintainer-trial.md).
