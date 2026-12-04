@@ -31,7 +31,7 @@ test('packed adapter installs outside checkout and runs under plain Node', async
       engine,
       '@deepseek-ai/dsh-tool-executor-native@0.2.2-rc.5', '@deepseek-ai/dsh-agent-loop@0.2.2-rc.5',
       '@deepseek-ai/dsh-session-projection@0.2.2-rc.5'], root);
-    const manifest = JSON.parse(readFileSync(join(root, 'node_modules/@whollymindless/dsh-self-improvement/package.json'), 'utf8'));
+    const manifest = JSON.parse(readFileSync(join(root, 'node_modules/ocsi-dsh/package.json'), 'utf8'));
     assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
     const installedEngine = join(root, 'node_modules/opencode-self-improvement');
     const lockedEngine = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8'))
@@ -49,7 +49,7 @@ test('packed adapter installs outside checkout and runs under plain Node', async
     execFileSync(process.execPath, [join(root, 'scenario.mjs')], {
       cwd: root, timeout: 60_000, stdio: 'pipe',
       env: { ...process.env, DSH_ADAPTER_TEST_ROOT: root, OPENCODE_MEMORY_DIR: join(root, 'memory'),
-        DSH_ADAPTER_MODULE: '@whollymindless/dsh-self-improvement' },
+        DSH_ADAPTER_MODULE: 'ocsi-dsh' },
     });
     const loopRoot = join(root, 'agent-loop');
     mkdirSync(loopRoot);
@@ -57,7 +57,7 @@ test('packed adapter installs outside checkout and runs under plain Node', async
     execFileSync(process.execPath, [join(root, 'agent-loop.mjs')], {
       cwd: root, timeout: 60_000, stdio: 'pipe',
       env: { ...process.env, DSH_ADAPTER_TEST_ROOT: loopRoot, OPENCODE_MEMORY_DIR: join(loopRoot, 'memory'),
-        DSH_ADAPTER_MODULE: '@whollymindless/dsh-self-improvement' },
+        DSH_ADAPTER_MODULE: 'ocsi-dsh' },
     });
     const captureRoot = join(root, 'capture');
     mkdirSync(captureRoot);
@@ -66,7 +66,7 @@ test('packed adapter installs outside checkout and runs under plain Node', async
     execFileSync(process.execPath, [join(root, 'capture.mjs')], {
       cwd: root, timeout: 60_000, stdio: 'pipe',
       env: { ...process.env, DSH_ADAPTER_TEST_ROOT: captureRoot, OPENCODE_MEMORY_DIR: join(captureRoot, 'memory'),
-        DSH_CAPTURE_TEST_CLI: cli, DSH_ADAPTER_MODULE: '@whollymindless/dsh-self-improvement' },
+        DSH_CAPTURE_TEST_CLI: cli, DSH_ADAPTER_MODULE: 'ocsi-dsh' },
     });
 
     await build({ entryPoints: ['test/fixtures/version-rejection.ts'], outfile: join(root, 'reject-version.mjs'),

@@ -1,11 +1,10 @@
 {
-  "name": "@whollymindless/dsh-self-improvement",
+  "name": "ocsi-dsh",
   "version": "0.0.1",
-  "private": true,
   "type": "module",
   "description": "Experimental external dsh adapter for opencode-self-improvement",
   "license": "MIT",
-  "repository": "github:WhollyMindless/dsh-self-improvement",
+  "repository": "github:abogartz/ocsi-dsh",
   "keywords": [
     "dsh-plugin",
     "memory"
@@ -50,7 +49,7 @@
     "@deepseek-ai/dsh-session-projection": "0.2.2-rc.5",
     "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
-    "opencode-self-improvement": "0.42.0"
+    "opencode-self-improvement": "0.42.6"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-compaction": { "optional": true }
@@ -68,7 +67,7 @@
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
     "@types/node": "24.10.1",
     "esbuild": "0.27.0",
-    "opencode-self-improvement": "0.42.0",
+    "opencode-self-improvement": "0.42.6",
     "typescript": "7.0.2"
   },
   "dsh": {

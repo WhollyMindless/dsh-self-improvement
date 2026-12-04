@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import type { Context } from '@deepseek-ai/cordis';
-import { apply, EXPECTED_API_VERSION } from '@whollymindless/dsh-self-improvement';
+import { apply, EXPECTED_API_VERSION } from 'ocsi-dsh';
 
 // Only run as an installed consumer in a fresh process: no loader hooks, aliases,
 // mock engine, or shared import cache can hide which artifact was exercised.

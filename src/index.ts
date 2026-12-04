@@ -9,7 +9,7 @@ import { installedLifetime } from './lifetime.js';
 import { createCapture } from './capture.js';
 import { registerCompaction } from './compaction.js';
 
-export const name = 'dsh-self-improvement';
+export const name = 'ocsi-dsh';
 export const inject = ['tools', 'systemPrompt', 'sessions', 'llm', 'sessionProjections'];
 export const EXPECTED_API_VERSION = '0.1.0';
 let engineImport: Promise<typeof import('opencode-self-improvement/host')> | undefined;
@@ -54,7 +54,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
       // Record the decision even if subsequent engine setup fails. Persistence
       // is best-effort when the evidence store itself cannot be written.
       engine.reportCaptureDisabled('dsh');
-      console.warn('[dsh-self-improvement] Automatic capture disabled: installed dsh shutdown contract could not be verified. Manual memory tools and context remain available.');
+      console.warn('[ocsi-dsh] Automatic capture disabled: installed dsh shutdown contract could not be verified. Manual memory tools and context remain available.');
     }
   }
   const captureStatus = capture

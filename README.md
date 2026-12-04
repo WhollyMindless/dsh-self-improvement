@@ -22,9 +22,11 @@ ownership of storage, write gates, recall, scope, and memory policy.
 
 Tracking: [upstream issue #621](https://github.com/abogartz/opencode-self-improvement/issues/621).
 The experimental public API shipped in `opencode-self-improvement@0.42.0` through
-[#601](https://github.com/abogartz/opencode-self-improvement/pull/601). External-adapter
-publication and long-term ownership remain undecided in
-[#641](https://github.com/abogartz/opencode-self-improvement/issues/641).
+[#601](https://github.com/abogartz/opencode-self-improvement/pull/601). This
+repository is the owner-maintained home decided in
+[#641](https://github.com/abogartz/opencode-self-improvement/issues/641):
+WhollyMindless's original adapter work, carried over with attribution through
+the fork history.
 
 ## Development baseline
 
@@ -32,11 +34,11 @@ publication and long-term ownership remain undecided in
 | --- | --- |
 | dsh and its SDK packages | `0.2.2-rc.5` |
 | Cordis | `4.1.0` |
-| Engine | npm `opencode-self-improvement@0.42.0` |
+| Engine | npm `opencode-self-improvement@0.42.6` |
 | Adapter API | exact `0.1.0` |
 | Node | dsh requires `>=24.9.0`; locally tested with `24.15.0` |
 
-The engine is an explicit peer pinned to the published npm release `0.42.0`.
+The engine is an explicit peer pinned to the published npm release `0.42.6`.
 Development and installed consumers use that same registry artifact; no engine
 source archive is required. Older releases such as `0.41.1` do not export `/host`
 and cannot activate this adapter.
@@ -74,8 +76,8 @@ compatibility between different engine versions sharing a store.
 Install **Node >=24.9.0** (tested: **24.15.0**, pinned in `.nvmrc`) and Git, then:
 
 ```sh
-git clone https://github.com/WhollyMindless/dsh-self-improvement.git
-cd dsh-self-improvement
+git clone https://github.com/abogartz/ocsi-dsh.git
+cd ocsi-dsh
 node --version
 npm ci
 npm run check
@@ -114,6 +116,18 @@ declarations against the pinned engine. npm may warn about the
 engine's OpenTUI dependency requiring a newer Node; this prototype does not load
 the OpenCode TUI. These packaging details need resolution before a stable release.
 
+## Install from npm
+
+The adapter is published to npm as `ocsi-dsh`. Install it into a dsh profile
+together with the exact tested engine peer:
+
+```sh
+dsh plugin add opencode-self-improvement@0.42.6 ocsi-dsh
+```
+
+Keep the engine version in step with this adapter's `peerDependencies`; bump
+the two together.
+
 ## Experimental installation
 
 Use **dsh `0.2.2-rc.5`**, **pnpm `11.28.5` on PATH**, and an isolated profile and
@@ -122,7 +136,7 @@ install both the released engine and packed adapter directly:
 
 ```sh
 dsh --profile osi-eval --from-default-profile web --dump-config
-dsh plugin --profile osi-eval add --ignore-scripts opencode-self-improvement@0.42.0 ./whollymindless-dsh-self-improvement-0.0.1.tgz
+dsh plugin --profile osi-eval add --ignore-scripts opencode-self-improvement@0.42.6 ./ocsi-dsh-0.0.1.tgz
 dsh --profile osi-eval --dump-config
 dsh --profile osi-eval
 ```
@@ -139,7 +153,7 @@ avoids an unapproved transitive esbuild build hook; the tested paths work with t
 installed platform binaries. pnpm's default security policy remains enabled. If an earlier
 failed install saved the adapter in the profile manifest without activating its
 bundle, remove it with `dsh plugin --profile osi-eval remove
-@whollymindless/dsh-self-improvement`, then rerun the add command. Verify that the
+ocsi-dsh`, then rerun the add command. Verify that the
 config dump contains `id: osi-memory` before starting a session.
 
 A live self-hosted-provider evaluation passed automatic capture in native and
@@ -172,7 +186,7 @@ The adapter row accepts the engine's options under `config.options`. For example
 
 ```yaml
 - id: osi-memory
-  name: '@whollymindless/dsh-self-improvement'
+  name: 'ocsi-dsh'
   config:
     options:
       autoCapture: true
@@ -256,7 +270,7 @@ it does not certify every plugin combination or forced termination.
 To remove the adapter from the evaluation profile:
 
 ```sh
-dsh plugin --profile osi-eval remove @whollymindless/dsh-self-improvement
+dsh plugin --profile osi-eval remove ocsi-dsh
 ```
 
 ## Current scope

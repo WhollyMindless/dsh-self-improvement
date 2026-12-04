@@ -17,8 +17,8 @@ published adapter package yet; publication and long-term ownership are tracked i
 Install Git and Node `24.15.0`, then run:
 
 ```sh
-git clone https://github.com/WhollyMindless/dsh-self-improvement.git
-cd dsh-self-improvement
+git clone https://github.com/abogartz/ocsi-dsh.git
+cd ocsi-dsh
 npm ci
 npm run check
 npm run test:profile
@@ -42,7 +42,7 @@ minutes. Host dependencies are cached in `.artifacts/profile-runtime`; test
 profiles and stores are temporary.
 
 CI runs these commands on Windows and Linux:
-[Adapter checks](https://github.com/WhollyMindless/dsh-self-improvement/actions/workflows/ci.yml).
+[Adapter checks](https://github.com/abogartz/ocsi-dsh/actions/workflows/ci.yml).
 See the [live-provider validation record](validation-2026-11-29.md) for the
 separate installed-CLI trial with real inference, including its limits.
 The [registry validation record](validation-2026-12-02.md) covers fresh npm and
@@ -55,7 +55,7 @@ pnpm installations against engine `0.42.0` using scripted providers on Windows.
 | dsh CLI and SDK | `0.2.2-rc.5` |
 | Node | `>=24.9.0`; tested on `24.15.0` |
 | pnpm | `11.28.5` |
-| Engine | npm `opencode-self-improvement@0.42.0` |
+| Engine | npm `opencode-self-improvement@0.42.6` |
 | Adapter API | exact `0.1.0` |
 
 Install the registry engine explicitly alongside the packed adapter. No engine
@@ -98,7 +98,7 @@ the engine and packed adapter:
 
 ```sh
 dsh --profile osi-eval --from-default-profile web --dump-config
-dsh plugin --profile osi-eval add --ignore-scripts opencode-self-improvement@0.42.0 ./whollymindless-dsh-self-improvement-0.0.1.tgz
+dsh plugin --profile osi-eval add --ignore-scripts opencode-self-improvement@0.42.6 ./ocsi-dsh-0.0.1.tgz
 dsh --profile osi-eval --dump-config
 dsh --profile osi-eval
 ```
@@ -158,7 +158,7 @@ whether installation into the intended profile works, and whether ownership,
 context delivery and capture behave as expected. The exact native-to-engine
 mapping and remaining gaps are in [DEVELOPMENT.md](../DEVELOPMENT.md).
 
-Report findings in the [adapter repository](https://github.com/WhollyMindless/dsh-self-improvement/issues).
+Report findings in the [adapter repository](https://github.com/abogartz/ocsi-dsh/issues).
 Include the adapter commit, dsh/Node versions, profile template, executor mode,
 operation and safe outcome/error category. Use synthetic reproductions. Do not
 attach raw memories, transcripts, provider headers, credentials or an unreviewed
