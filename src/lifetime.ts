@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { CaptureLifetime } from 'opencode-self-improvement/host';
 
 // Audited npm 0.2.2-rc.5 artifacts: profile boot calls this controller with its
@@ -17,9 +17,14 @@ const artifacts = {
 /** No private host imports/execution. An unfamiliar launcher disables capture. */
 export async function installedLifetime(): Promise<CaptureLifetime> {
   if (!process.argv[1]) throw new Error('Unverified dsh launcher');
-  const require = createRequire(resolve(process.argv[1]));
+  // The launcher is usually a symlink (npm/nvm bin shims point into
+  // lib/node_modules). Resolve it before building the resolver: module
+  // resolution from the symlink's own directory walks up to bin/ and never
+  // reaches lib/node_modules, so a raw argv[1] fails to resolve the package.
+  const entry = await realpath(process.argv[1]);
+  const require = createRequire(entry);
   const manifest = require.resolve('@deepseek-ai/dsh/package.json');
-  if (await realpath(process.argv[1]) !== await realpath(join(dirname(manifest), 'lib', 'bin.js'))) {
+  if (entry !== await realpath(join(dirname(manifest), 'lib', 'bin.js'))) {
     throw new Error('Unverified dsh launcher');
   }
   const verify = async () => {
