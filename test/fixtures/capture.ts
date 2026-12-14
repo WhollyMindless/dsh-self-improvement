@@ -12,7 +12,7 @@ import Projections from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
 import Tools from '@deepseek-ai/dsh-tools';
 import * as Executor from '@deepseek-ai/dsh-tool-executor-native';
-import Llm, { LlmAdapter, createUserMessage, ToolCallId } from '@deepseek-ai/dsh-llm';
+import Llm, { LlmAdapter, createUserMessage, ReasoningEffortId, ToolCallId } from '@deepseek-ai/dsh-llm';
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm';
 
 const root = process.env.DSH_ADAPTER_TEST_ROOT!;
@@ -52,10 +52,17 @@ const held = new Map<string, { entered: ReturnType<typeof Promise.withResolvers<
 for (const id of ['writer', 'shutdown', 'timeout']) held.set(id, {
   entered: Promise.withResolvers<GenerateOptions>(), release: Promise.withResolvers<void>(),
 });
+const reasoningEfforts = ['none', 'low', 'medium', 'high'].map(id =>
+  ({ id: ReasoningEffortId(id), name: id[0].toUpperCase() + id.slice(1) }));
 class Provider extends LlmAdapter {
   requests: GenerateOptions[] = [];
   readRequested = false;
-  override async resolveModel(provider: string, model: string) { return { provider, id: model, name: model }; }
+  override async resolveModel(provider: string, model: string) {
+    return model === 'reasoning-model'
+      ? { provider, id: model, name: model,
+          reasoning: { efforts: reasoningEfforts, defaultEffort: ReasoningEffortId('high') } }
+      : { provider, id: model, name: model };
+  }
   override async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
     this.requests.push(options);
     if (options.purpose === 'osi-memory-capture') {
@@ -115,13 +122,15 @@ try {
     assert.match(evidence(), /auto_capture_disabled.*unverified_host_lifetime/);
   } else {
     const fiber = ctx.plugin(plugin, { directory: project, options: { autoCapture: true,
-      ...(process.env.DSH_CAPTURE_TIMEOUT_TEST ? { captureRequestTimeoutMs: 1_000 } : {}) } });
+      ...(process.env.DSH_CAPTURE_TIMEOUT_TEST ? { captureRequestTimeoutMs: 1_000 } : {}),
+      ...(process.env.DSH_CAPTURE_SAMPLING_TEST
+        ? { generateOverrides: { options: { temperature: 0, reasoning_effort: 'none' } } } : {}) } });
     await fiber;
     assert.equal(ctx.tools.schemas().filter(t => t.name.startsWith('memory_')).length, 14);
     const handles: Awaited<ReturnType<typeof ctx.agents.create>>[] = [];
-    const send = async (id: string, message = fact, directory = project) => {
+    const send = async (id: string, message = fact, directory = project, model = 'conversation-model') => {
       const handle = await ctx.agents.create({ sessionId: SessionId(id), meta: { cwd: directory },
-        agentOptions: { provider: 'scripted', model: 'conversation-model' } });
+        agentOptions: { provider: 'scripted', model } });
       handles.push(handle);
       if (id.startsWith('long-')) {
         const events = Array.from({ length: 45 }, (_, i) => handle.agent.session.append('user/message',
@@ -156,6 +165,17 @@ try {
       assert.match(await done, /reason=request_timeout/);
       assert.ok(request.signal?.aborted);
       held.get('timeout')!.release.resolve();
+    } else if (process.env.DSH_CAPTURE_SAMPLING_TEST) {
+      const completed = finishes();
+      const done = receipt(lines => (lines.match(/ev=auto_capture_finish\b/g) ?? []).length > completed);
+      await send('sampler', fact, project, 'reasoning-model');
+      await done;
+      const capture = provider.requests
+        .filter(r => r.purpose === 'osi-memory-capture' && r.sessionId === 'sampler').at(-1)!;
+      assert.equal(capture.model, 'reasoning-model');
+      // The sampling lock beats the route's materialized default effort on the wire.
+      assert.equal(capture.temperature, 0);
+      assert.equal(capture.reasoningEffort, 'none');
     } else {
       let stops = 0;
       ctx.on('agent/turn-stopping', ({ agent }) => {

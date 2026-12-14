@@ -23,6 +23,7 @@ test('native capture: settled turn, model route, persistence, isolation, failure
     };
     run('normal');
     run('timeout', { DSH_CAPTURE_TIMEOUT_TEST: '1' });
+    run('sampling', { DSH_CAPTURE_SAMPLING_TEST: '1' });
     const controller = join(dirname(cli), 'profile-boot-QhDEDXsF.js');
     writeFileSync(controller, readFileSync(controller, 'utf8').replace('5e3', '50'));
     run('changed-host', { DSH_CAPTURE_UNVERIFIED_TEST: '1' });
