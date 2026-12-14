@@ -171,7 +171,8 @@ try {
       await send('sampler', fact, project, 'reasoning-model');
       await done;
       const capture = provider.requests
-        .filter(r => r.purpose === 'osi-memory-capture' && r.sessionId === 'sampler').at(-1)!;
+        .filter(r => r.purpose === 'osi-memory-capture' && r.sessionId === 'sampler').at(-1);
+      assert.ok(capture, 'expected an osi-memory-capture request for the sampler session');
       assert.equal(capture.model, 'reasoning-model');
       // The sampling lock beats the route's materialized default effort on the wire.
       assert.equal(capture.temperature, 0);
