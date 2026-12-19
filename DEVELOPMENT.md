@@ -7,9 +7,9 @@ Initial work used dsh tag
 commit `9c2670d3bce5275e0d1610272958121af87787bb`, and the corresponding npm SDK
 packages. Cordis is `4.1.0`.
 
-The memory engine pin is the published npm package `opencode-self-improvement@0.42.6`.
-The original registry validation used `0.42.0`, which introduced the public API
-and the Node-only consumer fix for
+The memory engine pin is the published npm package `opencode-self-improvement@0.52.4`;
+the pin line began at `0.42.0`, which includes the experimental public API and the
+Node-only consumer fix for
 [upstream #623](https://github.com/abogartz/opencode-self-improvement/issues/623).
 `assertAdapterApiVersion('0.1.0')` runs before registration or store setup.
 Any change to the engine or host pin requires rerunning native and package tests.
@@ -213,8 +213,8 @@ native checkpoint on the next summarization. A foreign project receives no ancho
 The README configuration row is applied as an actual profile patch with
 `autoCapture: false`; native and PTC tools must report capture disabled and the
 provider must see no extraction. There are fourteen installed-profile scenarios.
-The profile test is separate from the nine smaller tests because of its larger
-installation; both run in CI.
+The profile test runs separately from the native and package tests because it
+installs the full CLI. CI runs both suites.
 
 `test/compaction.test.ts` checks the translation boundary with real native event
 dispatch: frozen prefix entries, routing and token-cap preservation, no anchors

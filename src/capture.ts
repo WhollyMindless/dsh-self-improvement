@@ -1,5 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis';
 import { joinAssistantStreamText } from '@deepseek-ai/dsh-llm';
+import type { LlmCallControls, LlmResolvedModelInfo } from '@deepseek-ai/dsh-llm';
 import { SessionId } from '@deepseek-ai/dsh-session';
 import type {} from '@deepseek-ai/dsh-session-projection';
 import { z } from 'zod';
@@ -15,6 +16,26 @@ const stateSchema = z.object({
 });
 type State = z.infer<typeof stateSchema>;
 type Snapshot = { sessionID: string; directory: string; transcript: CaptureTranscript; model: SessionModelRef | null };
+
+// The core rides the capture sampling lock as semantic intent; dsh effort
+// ids are adapter-owned opaque values, so the only provider knowledge
+// visible here is what the model advertises. Match an advertised effort by
+// id, then name; anything the route cannot express is ignored — capture
+// never fails over a sampling field it cannot carry.
+const THINKING_EFFORT_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  // The core knob's no-thinking wire spelling is "none".
+  off: ['off', 'none'],
+};
+function withThinking(proposed: Readonly<LlmCallControls>, info: LlmResolvedModelInfo,
+  thinking: string): LlmCallControls {
+  const efforts = info.reasoning?.efforts;
+  if (!efforts) return { ...proposed };
+  const wanted = thinking.toLowerCase();
+  const names = THINKING_EFFORT_ALIASES[wanted] ?? [wanted];
+  const effort = efforts.find(e => names.includes(e.id.toLowerCase()))
+    ?? efforts.find(e => names.includes(e.name.toLowerCase()));
+  return effort ? { ...proposed, reasoningEffort: effort.id } : { ...proposed };
+}
 
 /** Own only host translation. Selection, cooldowns, redaction and gates are core policy. */
 export async function createCapture(ctx: Context, lifetime: CaptureLifetime,
@@ -102,12 +123,20 @@ export async function createCapture(ctx: Context, lifetime: CaptureLifetime,
     },
     async readTranscript(id) { return active && active.sessionID === id ? active.transcript : undefined; },
     defaultModel(id) { return active && active.sessionID === id ? active.model : null; },
-    async generateText({ sessionID, model, prompt, signal }) {
+    async generateText({ sessionID, model, prompt, signal, options }) {
       try {
         signal.throwIfAborted();
         // Native preparation freezes provider registration/defaults and owns
         // authentication. No keys, ambient messages or tools enter this call.
-        const call = await ctx.llm.prepareCall({ provider: model.providerID, model: model.id }, signal);
+        // The sampling lock, when core rides one, enters through the prepared
+        // call's controls: dsh rejects config drift after preparation, and
+        // route defaults materialize only for omitted fields, so an expressed
+        // value beats the route default on the wire. Knob absent: identical.
+        const controls: LlmCallControls = {};
+        if (options?.temp !== undefined) controls.temperature = options.temp;
+        const thinking = options?.thinking;
+        const call = await ctx.llm.prepareCall({ provider: model.providerID, model: model.id, ...controls },
+          signal, thinking === undefined ? undefined : (proposed, info) => withThinking(proposed, info, thinking));
         signal.throwIfAborted();
         const parts: string[] = [];
         let complete = false;
