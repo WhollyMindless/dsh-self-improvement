@@ -57,6 +57,31 @@ Omit `captureModel` to use the model recorded for the captured turn. Set
 recall. Call the native `memory_status` tool to check capture availability in
 a running session.
 
+### Per-model capture settings
+
+To adjust automatic extraction without changing regular turns, omit
+`captureModel` and set `captureOptions` under `config.options`.
+
+```yaml
+captureOptions:
+  'my-provider/my-model':
+    temperature: 0.35
+    reasoning_effort: low
+generateOverrides:
+  options:
+    temperature: 0
+```
+
+Each capture looks up the exact `provider/model` recorded for its turn.
+The global `generateOverrides` lock wins on overlapping fields, so this
+example requests temperature zero and low effort. An explicit `captureModel`
+skips both settings. Unmatched models keep their usual behavior.
+
+Use a finite temperature and an effort ID or name advertised by the model.
+`off` and `none` request disabled reasoning where supported. DSH ignores
+unsupported efforts and other fields, including Gemini token budgets.
+Malformed entries produce one warning at setup without printing their values.
+
 ## Tested baseline
 
 | Component | Pinned baseline |
