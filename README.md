@@ -77,10 +77,11 @@ The global `generateOverrides` lock wins on overlapping fields, so this
 example requests temperature zero and low effort. An explicit `captureModel`
 skips both settings. Unmatched models keep their usual behavior.
 
-Use a finite temperature and an effort ID or name advertised by the model.
-`off` and `none` request disabled reasoning where supported. DSH ignores
-unsupported efforts and other fields, including Gemini token budgets.
-Malformed entries produce one warning at setup without printing their values.
+DSH accepts a finite `temperature` and a `reasoning_effort` ID or name
+advertised by the model. Use `off` or `none` to disable reasoning where
+supported. If the selected effort is unavailable, DSH uses the route default.
+The adapter ignores other fields. Malformed entries produce one warning
+when capture starts, without printing their values.
 
 ## Tested baseline
 

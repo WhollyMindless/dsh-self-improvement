@@ -109,6 +109,10 @@ test('native generation applies the capture sampling lock to the wire and ignore
     await generate('vendor/reasoned', { thinking: 'off' });
     assert.equal(wire.at(-1)!.temperature, 0.35);
     assert.equal(wire.at(-1)!.reasoningEffort, 'none');
+    // An unsupported lock leaves the route default in place of the entry's effort.
+    await generate('vendor/reasoned', { thinking: 'ultra' });
+    assert.equal(wire.at(-1)!.temperature, 0.35);
+    assert.equal(wire.at(-1)!.reasoningEffort, 'high');
     await generate('vendor/reasoned', undefined, 'other');
     assert.equal(wire.at(-1)!.temperature, undefined);
     assert.equal(wire.at(-1)!.reasoningEffort, 'high');
