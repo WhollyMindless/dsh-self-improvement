@@ -134,6 +134,9 @@ test('native generation applies the capture sampling lock to the wire and ignore
     .map(id => ({ id: ReasoningEffortId(id), name: id[0].toUpperCase() + id.slice(1) }));
   class Provider extends LlmAdapter {
     override async resolveModel(provider: string, model: string) {
+      if (model === 'off-route') return { provider, id: model, name: model,
+        reasoning: { efforts: [{ id: ReasoningEffortId('off'), name: 'Off' }, ...efforts.slice(1)],
+          defaultEffort: ReasoningEffortId('high') } };
       return model === 'reasoned' || model === 'vendor/reasoned'
         ? { provider, id: model, name: model,
             reasoning: { efforts, defaultEffort: ReasoningEffortId('high') } }
@@ -151,6 +154,7 @@ test('native generation applies the capture sampling lock to the wire and ignore
     const entries = parseCaptureOptions({
       'configured/vendor/reasoned': { temperature: 0.35, reasoning_effort: 'low' },
       'configured/plain': { reasoning_effort: 'medium' },
+      'configured/off-route': { reasoning_effort: 'none' },
     });
     const capture = await createCapture(ctx, { shutdownGrantMs: null,
       async verify() { return { shutdownGrantMs: null }; } }, () => {}, () => {}, entries);
@@ -175,6 +179,8 @@ test('native generation applies the capture sampling lock to the wire and ignore
     assert.equal(wire.at(-1)!.reasoningEffort, 'high');
     await generate('plain');
     assert.equal(wire.at(-1)!.reasoningEffort, undefined);
+    await generate('off-route');
+    assert.equal(wire.at(-1)!.reasoningEffort, 'off');
     // The lock reaches the wire and beats the route's materialized default effort.
     assert.equal(await generate('reasoned', { temp: 0, thinking: 'off' }), '[]');
     assert.equal(wire.at(-1)!.temperature, 0);

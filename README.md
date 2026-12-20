@@ -80,8 +80,9 @@ skips both settings. Unmatched models keep their usual behavior.
 DSH accepts a finite `temperature` and a `reasoning_effort` ID or name
 advertised by the model. Use `off` or `none` to disable reasoning where
 supported. If the selected effort is unavailable, DSH uses the route default.
-The adapter ignores other fields. Malformed entries produce one warning
-when capture starts, without printing their values.
+The adapter ignores other fields. When `captureModel` is omitted, the
+adapter warns once at capture setup about malformed entries without
+printing their values.
 
 ## Tested baseline
 
