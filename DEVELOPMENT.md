@@ -40,7 +40,7 @@ The engine handles memory decisions; this adapter supplies identity and delivery
 | Identity | `agent.id`, `agent.session.header.cwd`, `ctx.sessions.list()` | No fallback to adapter/process directory for an unknown session |
 | Prompt observation | `agent/inbox/claimed`, joined before context delivery | Only actual user-source text outside subagent sessions; `agent/pre-step` is too late for that request's system assembly |
 | Context | `system-prompt/assemble` | Appends a non-interpolated section; later assembly transforms may change delivery |
-| Evidence | `tools/execute` wrapper | bash/pwsh require a finite exit code; read/edit/write normalize `file_path`; final-result transformations remain outside this hook |
+| Evidence | `tools/execute` wrapper | bash/pwsh require an uninterrupted result with a finite exit code. Persistent shells returning only text supply no gate evidence. Read/edit/write normalize `file_path`. Final-result transformations remain outside this hook. |
 | Cleanup | Cordis effect disposer | Stops admission, unregisters, joins adapter work, then engine disposal; unrelated host tools cannot block unload |
 | Capture | Committed successful `turn/end`, host-only session projection, `ctx.llm.prepareCall` | Background; excludes subagent sessions; requires verified standard CLI; cancelled on shutdown |
 | Compaction | `llm/stream` with purpose `compaction`; committed `compaction/end` | Anchors only; requires a native compaction service at activation; non-LLM backends not covered |
@@ -145,7 +145,8 @@ Assertions cover tool registration, lossless schemas, native dispatch, successfu
 gated writes, failed-read grounding rejection, ownerless-call rejection,
 project/global visibility in another session, context injection, shell failure and
 recovery evidence, and hook/tool removal on disposal. Background, promoted,
-signal-only, and non-numeric shell results cannot produce a passing gate. A native
+signal-only, and non-numeric shell results cannot produce a passing gate.
+Timed-out, aborted, or stopped commands are ignored even if they exit zero. A native
 tool can unload the adapter without waiting on its own execution. These scenarios
 explicitly disable capture.
 

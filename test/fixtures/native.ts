@@ -107,10 +107,13 @@ async function run() {
         { kind: 'promoted', jobId: 'job-2', timeoutMs: 120000 },
         { kind: 'foreground', exitCode: null, signal: 'SIGKILL' },
         { kind: 'foreground', exitCode: '0' },
-        { kind: 'foreground', exitCode: 0 },
-        { kind: 'foreground', exitCode: 1 },
+        { kind: 'foreground', exitCode: 0, timedOut: true },
+        { kind: 'foreground', exitCode: 0, aborted: true },
+        { kind: 'foreground', exitCode: 0, stopped: 'cancelled' },
+        { kind: 'foreground', exitCode: 0, timedOut: false, aborted: false, expected: 'PASS' },
+        { kind: 'foreground', exitCode: 1, expected: 'FAIL' },
       ];
-      for (const [index, result] of cases.entries()) {
+      for (const [index, { expected, ...result }] of cases.entries()) {
         const recoveries = () => (evidence().match(/ev=t4_learning\b/g) ?? []).length;
         const before = recoveries();
         const who = agent(`${shell}-gate-${index}`, directory);
@@ -120,9 +123,8 @@ async function run() {
         const log = evidence().split('\n').filter(l => `${l} `.includes(`sid=${who.id} `));
         const statuses = log.filter(l => l.startsWith('ev=gate_check '))
           .map(l => /status=(\w+)/.exec(l)?.[1]);
-        assert.deepEqual(statuses, typeof result.exitCode === 'number'
-          ? ['FAIL', result.exitCode === 0 ? 'PASS' : 'FAIL'] : ['FAIL'], `${shell}: ${JSON.stringify(result)}`);
-        assert.equal(recoveries() - before, result.exitCode === 0 ? 1 : 0);
+        assert.deepEqual(statuses, expected ? ['FAIL', expected] : ['FAIL'], `${shell}: ${JSON.stringify(result)}`);
+        assert.equal(recoveries() - before, expected === 'PASS' ? 1 : 0);
       }
     }
     // A host tool can unload the adapter without waiting for its own completion.

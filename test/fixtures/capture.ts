@@ -224,7 +224,7 @@ try {
           agent.steer(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'FINAL_STEERED_DETAIL' }] }));
         }
       });
-      await send('delegated-task', 'MODEL_AUTHORED_TASK: ' + fact, project, 'subagent');
+      await send('delegated-task', 'MODEL_AUTHORED_TASK: ' + fact, project, 'conversation-model', 'subagent');
       const writer = await send('writer');
       const request = await held.get('writer')!.entered.promise;
       assert.equal(provider.requests.filter(r => r.sessionId === 'delegated-task'
