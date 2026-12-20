@@ -118,8 +118,13 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
         const exitCode = shell && output && typeof output === 'object'
           && 'exitCode' in output && typeof output.exitCode === 'number'
           && Number.isFinite(output.exitCode) ? output.exitCode : undefined;
-        // Background/promotion/signal results do not attest completion.
-        // Omitting the hook prevents the core's text fallback inventing PASS.
+        // An interrupted command can exit zero. Skip the hook entirely so
+        // the engine cannot infer a pass from the rendered shell text.
+        if (shell && output && typeof output === 'object' && (
+          ('timedOut' in output && output.timedOut === true)
+          || ('aborted' in output && output.aborted === true)
+          || ('stopped' in output && output.stopped !== undefined)
+        )) return result;
         if (shell && exitCode === undefined) return result;
         // A failed read must not establish grounding. Failed shell results
         // still supply failure evidence to the engine's write gates.
