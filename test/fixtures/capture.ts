@@ -229,11 +229,17 @@ try {
 
       const override = ctx.plugin(plugin, { directory: project, options: { captureModel: 'lightweight/cheap-model' } });
       await override;
-      const before = finishes();
-      const errored = receipt(lines => (lines.match(/ev=auto_capture_finish\b/g) ?? []).length > before);
+      const providerReceipts = (lines: string) => lines.split('\n')
+        .filter(line => /(?:^| )session=provider-error(?: |$)/.test(line));
+      const errored = receipt(lines => providerReceipts(lines).some(line => line.startsWith('ev=auto_capture_finish ')));
       await send('provider-error');
-      assert.match(await errored, /Capture provider request failed/);
-      const failed = provider.requests.filter(r => r.purpose).at(-1)!;
+      const receipts = providerReceipts(await errored);
+      for (const event of ['auto_capture_refused', 'auto_capture_finish']) {
+        assert.ok(receipts.some(line => line.startsWith(`ev=${event} `) && / reason=capture_threw(?: |$)/.test(line)),
+          `expected ${event} with reason=capture_threw for provider-error`);
+      }
+      const failed = provider.requests.find(r => r.sessionId === 'provider-error' && r.purpose === 'osi-memory-capture');
+      assert.ok(failed, 'expected a capture request for provider-error');
       assert.equal(failed.provider, 'lightweight');
       assert.equal(failed.model, 'cheap-model');
       assert.ok(!evidence().includes(opaque));
