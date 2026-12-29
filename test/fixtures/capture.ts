@@ -12,7 +12,7 @@ import Projections from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
 import Tools from '@deepseek-ai/dsh-tools';
 import * as Executor from '@deepseek-ai/dsh-tool-executor-native';
-import Llm, { LlmAdapter, createUserMessage, ReasoningEffortId, ToolCallId } from '@deepseek-ai/dsh-llm';
+import Llm, { LlmAdapter, LlmError, createUserMessage, ReasoningEffortId, ToolCallId } from '@deepseek-ai/dsh-llm';
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm';
 
 const root = process.env.DSH_ADAPTER_TEST_ROOT!;
@@ -76,6 +76,7 @@ class Provider extends LlmAdapter {
         assert.ok(!JSON.stringify(options.messages).includes('SYNTHETIC_COMPACTION_SUMMARY'));
       }
       if (options.sessionId === 'provider-error') throw new Error(`Credential rejected: ${opaque}`);
+      if (options.sessionId === 'provider-refused') throw new LlmError(`Credential rejected: ${opaque}`, 'AUTH', { status: 401 });
       const hold = held.get(String(options.sessionId));
       if (hold) { hold.entered.resolve(options); await hold.release.promise; }
       // Deliberately ignores cancellation; adapter/core must refuse the late answer.
@@ -229,19 +230,21 @@ try {
 
       const override = ctx.plugin(plugin, { directory: project, options: { captureModel: 'lightweight/cheap-model' } });
       await override;
-      const providerReceipts = (lines: string) => lines.split('\n')
-        .filter(line => /(?:^| )session=provider-error(?: |$)/.test(line));
-      const errored = receipt(lines => providerReceipts(lines).some(line => line.startsWith('ev=auto_capture_finish ')));
-      await send('provider-error');
-      const receipts = providerReceipts(await errored);
-      for (const event of ['auto_capture_refused', 'auto_capture_finish']) {
-        assert.ok(receipts.some(line => line.startsWith(`ev=${event} `) && / reason=capture_threw(?: |$)/.test(line)),
-          `expected ${event} with reason=capture_threw for provider-error`);
+      // A coded refusal reaches evidence under its own reason. A plain error stays generic.
+      for (const [id, reason] of [['provider-error', 'capture_threw'], ['provider-refused', 'auth_failed']]) {
+        const own = (lines: string) => lines.split('\n').filter(line => new RegExp(`(?:^| )session=${id}(?: |$)`).test(line));
+        const settled = receipt(lines => own(lines).some(line => line.startsWith('ev=auto_capture_finish ')));
+        await send(id);
+        const receipts = own(await settled);
+        for (const event of ['auto_capture_refused', 'auto_capture_finish']) {
+          assert.ok(receipts.some(line => line.startsWith(`ev=${event} `) && new RegExp(` reason=${reason}(?: |$)`).test(line)),
+            `expected ${event} with reason=${reason} for ${id}`);
+        }
+        const failed = provider.requests.find(r => r.sessionId === id && r.purpose === 'osi-memory-capture');
+        assert.ok(failed, `expected a capture request for ${id}`);
+        assert.equal(failed.provider, 'lightweight');
+        assert.equal(failed.model, 'cheap-model');
       }
-      const failed = provider.requests.find(r => r.sessionId === 'provider-error' && r.purpose === 'osi-memory-capture');
-      assert.ok(failed, 'expected a capture request for provider-error');
-      assert.equal(failed.provider, 'lightweight');
-      assert.equal(failed.model, 'cheap-model');
       assert.ok(!evidence().includes(opaque));
       for (const id of ['long-original', 'long-compacted']) {
         const completed = finishes();
