@@ -51,6 +51,12 @@ const REFUSALS: ReadonlyMap<string, string> = new Map([
   ['RATE_LIMIT', 'rate limited'],
 ]);
 
+// dsh uses AUTH for every 403, which can also mean one blocked prompt or too
+// many requests at once. Its pi-ai provider keeps the status only in the text:
+// a leading status wins, otherwise it looks for one anywhere. Read it that way.
+const forbidden = ({ failure, message }: LlmError) => failure.status === 403
+  || /\b403\b/.test(/^[45]\d\d\b/.exec(message)?.[0] ?? message);
+
 /** Own only host translation. Selection, cooldowns, redaction and gates are core policy. */
 export async function createCapture(ctx: Context, lifetime: CaptureLifetime,
   identify: (sessionID: string, directory: string) => void,
@@ -170,7 +176,7 @@ export async function createCapture(ctx: Context, lifetime: CaptureLifetime,
         // Provider messages can echo opaque credentials. Never forward them,
         // even as Error.cause, to core evidence or console rendering.
         if (signal.aborted) throw new Error('Capture request cancelled');
-        const refusal = error instanceof LlmError ? REFUSALS.get(error.code) : undefined;
+        const refusal = error instanceof LlmError && !forbidden(error) ? REFUSALS.get(error.code) : undefined;
         throw new Error(`Capture provider request failed${refusal ? `: ${refusal}` : ''}`);
       }
     },

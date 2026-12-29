@@ -85,6 +85,18 @@ test('a coded provider refusal is named by a fixed phrase and never by provider 
       failure = new LlmError(opaque, code as keyof typeof phrases);
       assert.equal(await message(model), generic + phrase, `${code} from ${model}`);
     }
+    // One blocked prompt must not stop capture, however dsh reports the 403.
+    failure = new LlmError(opaque, 'AUTH', { status: 403 });
+    assert.equal(await message('model'), generic);
+    for (const text of [`403 ${opaque}`, `OpenAI API error (403): ${opaque}`, `{"code":403,"message":"${opaque}"}`]) {
+      failure = new LlmError(text, 'AUTH');
+      assert.equal(await message('model'), generic, text);
+    }
+    // A rejected credential still stops it, even if its text mentions a 403.
+    for (const text of [`401 ${opaque} 403`, `OpenAI API error (401): ${opaque}`]) {
+      failure = new LlmError(text, 'AUTH');
+      assert.equal(await message('model'), generic + phrases.AUTH, text);
+    }
     // Only dsh's own error type is trusted, and inspecting others must not throw.
     failure = Object.assign(new Error(opaque), { code: 'AUTH' });
     assert.equal(await message('unprepared'), generic);
