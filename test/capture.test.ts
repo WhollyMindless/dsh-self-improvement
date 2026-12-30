@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,10 +23,22 @@ test('native capture: settled turn, model route, persistence, isolation, failure
     };
     run('normal');
     run('timeout', { DSH_CAPTURE_TIMEOUT_TEST: '1' });
+    // The launcher's file names change with every dsh build. Find the one that
+    // holds the shutdown controller, as the adapter does.
+    const lib = dirname(cli);
+    const controller = join(lib, readdirSync(lib).find(file => /^profile-boot-.*\.js$/.test(file))!);
+    const published = readFileSync(controller, 'utf8');
+    const replace = (from: string, to: string) => {
+      assert.equal(published.split(from).length, 2, `the launcher must contain "${from}" once`);
+      writeFileSync(controller, published.replace(from, to));
+    };
+    // Code outside the controller may change without turning capture off.
+    writeFileSync(controller, `${published}\nfunction unrelated() {}\n`);
     run('sampling', { DSH_CAPTURE_SAMPLING_TEST: '1' });
-    const controller = join(dirname(cli), 'profile-boot-QhDEDXsF.js');
-    writeFileSync(controller, readFileSync(controller, 'utf8').replace('5e3', '50'));
-    run('changed-host', { DSH_CAPTURE_UNVERIFIED_TEST: '1' });
+    replace('5e3', '50');
+    run('changed-limit', { DSH_CAPTURE_UNVERIFIED_TEST: '1' });
+    replace('createProcessShutdown(dispose);', 'createProcessShutdown(dispose, 50);');
+    run('changed-caller', { DSH_CAPTURE_UNVERIFIED_TEST: '1' });
     run('failed-setup', { DSH_CAPTURE_SETUP_FAILURE_TEST: '1' });
   } finally {
     assert.ok(resolve(root).startsWith(resolve(tmpdir()) + sep));

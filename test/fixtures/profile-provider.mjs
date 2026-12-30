@@ -89,9 +89,12 @@ export function apply(ctx, config) {
     if (calls++ === 0 && config.scenario !== 'foreign') {
       const name = config.scenario === 'recall' ? 'memory_recall' : 'read';
       const args = name === 'read' ? { file_path: 'README.md' } : { query: 'azurite pnpm', max: 20 };
+      const program = `await tools.${name}(${JSON.stringify(args)})`;
+      // dsh 0.3 replaced a program's top-level return with inspect(...).
+      const code = request.tools[0].description.includes('inspect(') ? `inspect(${program})` : `return ${program}`;
       const call = { type: 'tool-call', id: 'profile-tool-call', name: config.mode === 'ptc' ? 'run_code' : name,
         arguments: JSON.stringify(config.mode === 'ptc'
-          ? { description: 'Check project convention', code: `return await tools.${name}(${JSON.stringify(args)})` } : args) };
+          ? { description: 'Check project convention', code } : args) };
       yield { type: 'block-start', index: 0, blockType: 'tool-call' };
       yield { type: 'tool-call-delta', index: 0, id: call.id, name: call.name, argumentsDelta: call.arguments };
       yield { type: 'block-end', index: 0, block: call };

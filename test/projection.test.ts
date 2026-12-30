@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Context } from '@deepseek-ai/cordis';
-import Sessions, { SessionId } from '@deepseek-ai/dsh-session';
+import { SessionId } from '@deepseek-ai/dsh-session';
+import Sessions from '@deepseek-ai/dsh-session-store';
+import { MemorySessionDataService, createLiveSession } from '@deepseek-ai/dsh-agent-loop-testkit';
 import Projections from '@deepseek-ai/dsh-session-projection';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { createCapture } from '../src/capture.js';
@@ -10,11 +12,12 @@ test('native log projection preserves cursors across compaction and freezes admi
   const ctx = new Context();
   try {
     await ctx.plugin(Sessions);
+    await ctx.plugin(MemorySessionDataService);
     await ctx.plugin(Projections);
     const skips: string[] = [];
     const capture = await createCapture(ctx, { shutdownGrantMs: null,
       async verify() { return { shutdownGrantMs: null }; } }, () => {}, (_id, reason) => skips.push(reason));
-    const session = ctx.sessions.create(SessionId('long-session'), { meta: { cwd: process.cwd() } });
+    const session = await createLiveSession(ctx, { id: SessionId('long-session'), meta: { cwd: process.cwd() } });
     const message = (text: string) => createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text }] });
     const originals = Array.from({ length: 45 }, (_, i) => session.append('user/message', message(`Original user turn ${i}`), { surfaceOp: 'append' }));
     session.append('request/header', { header: { config: { provider: 'original', model: 'bound-model' } }, reason: 'initial' });

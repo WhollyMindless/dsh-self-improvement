@@ -5,11 +5,13 @@ import { execFileSync } from 'node:child_process';
 import { Context } from '@deepseek-ai/cordis';
 import Agents from '@deepseek-ai/dsh-agent';
 import AgentLoop from '@deepseek-ai/dsh-agent-loop';
-import Sessions, { SessionId } from '@deepseek-ai/dsh-session';
+import { SessionId } from '@deepseek-ai/dsh-session';
+import Sessions from '@deepseek-ai/dsh-session-store';
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit';
 import Projections from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
 import Tools from '@deepseek-ai/dsh-tools';
-import * as Executor from '@deepseek-ai/dsh-tool-executor-native';
+import * as NativeTools from '@deepseek-ai/dsh-tool-registry-native';
 import Llm, { LlmAdapter, createUserMessage, ToolCallId } from '@deepseek-ai/dsh-llm';
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm';
 
@@ -44,13 +46,16 @@ const root = process.env.DSH_ADAPTER_TEST_ROOT!;
 assert.ok(root);
 const project = join(root, 'project');
 const foreign = join(root, 'foreign');
-for (const directory of [project, foreign]) {
+const changing = join(root, 'changing');
+for (const directory of [project, foreign, changing]) {
   mkdirSync(directory, { recursive: true });
   execFileSync('git', ['init', '-q', directory]);
 }
 const ctx = new Context();
 try {
-  for (const service of [Llm, Sessions, Projections, SystemPrompt, Tools, Executor, Agents]) await ctx.plugin(service);
+  for (const service of [Llm, Sessions, MemorySessionDataService, Projections, SystemPrompt, Tools, NativeTools, Agents]) {
+    await ctx.plugin(service);
+  }
   await ctx.plugin(AgentLoop, { agents: [] });
   const provider = new ScriptedProvider();
   ctx.llm.registerAdapter(['scripted'], provider);
@@ -85,9 +90,10 @@ try {
       'a fresh dsh process must inject memory written by another harness');
     await reader.dispose();
   } else {
-    provider.scripts.set('writer', [call('read-1', 'read', {}), call('write-1', 'memory_remember', {
+    const remember = [call('read-1', 'read', {}), call('write-1', 'memory_remember', {
       type: 'learning', scope: 'azurite', content: fact, status: 'settled',
-    }), text('done')]);
+    }), text('done')];
+    provider.scripts.set('writer', [...remember]);
     const writer = await send('writer');
     assert.equal(provider.requests[0].tools?.filter(t => t.name.startsWith('memory_')).length, 14);
     assert.ok(JSON.stringify(provider.requests.at(-1)?.messages).includes('Remembered:'));
@@ -103,6 +109,23 @@ try {
       assert.equal(request.model, 'test-model');
       await handle.dispose();
     }
+
+    // dsh sends only changed prompt sections. Deleting a session's last memory
+    // must send an update, or the model keeps following the deleted memory.
+    const latestSystem = () => JSON.stringify(provider.requests.at(-1)!.messages.filter(m => m.role === 'system').at(-1));
+    provider.scripts.set('changing-writer', [...remember]);
+    await (await send('changing-writer', changing)).dispose();
+    provider.scripts.set('changing-reader', [text('done'), text('done')]);
+    const informed = await send('changing-reader', changing);
+    assert.ok(latestSystem().includes(fact));
+    await ctx.tools.execute({ agent: informed.agent, signal: new AbortController().signal, calls: [
+      { type: 'tool-call', id: ToolCallId('forget'), name: 'memory_forget',
+        arguments: JSON.stringify({ scope: 'azurite', type: 'learning', reason: 'test' }) },
+    ] });
+    informed.agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: query }] }));
+    await informed.agent.whenIdle();
+    assert.ok(!latestSystem().includes(fact), 'the latest instructions must not keep the deleted memory');
+    await informed.dispose();
 
     // A stopping notification is not final: another listener can steer another
     // step before the one durable turn/end event is committed.
@@ -137,9 +160,9 @@ try {
     await disposal;
     await draining.agent.whenIdle();
     await draining.dispose();
-    assert.equal(ctx.tools.schemas().filter(t => t.name.startsWith('memory_')).length, 0);
+    assert.equal(ctx.tools.getAll().filter(t => t.name.startsWith('memory_')).length, 0);
     assert.deepEqual(failures, []);
-    assert.equal(provider.requests.length, 9, 'capture-disabled integration makes only the scripted conversation calls');
+    assert.equal(provider.requests.length, 14, 'capture-disabled integration makes only the scripted conversation calls');
   }
 } finally {
   await ctx.fiber.dispose();

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Context } from '@deepseek-ai/cordis';
-import Sessions from '@deepseek-ai/dsh-session';
+import Sessions from '@deepseek-ai/dsh-session-store';
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit';
 import Projections from '@deepseek-ai/dsh-session-projection';
 import Llm, { LlmAdapter, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm';
@@ -28,7 +29,7 @@ test('native generation rejects incomplete responses and hides opaque provider e
     }
   }
   try {
-    for (const service of [Sessions, Projections, Llm]) await ctx.plugin(service);
+    for (const service of [Sessions, MemorySessionDataService, Projections, Llm]) await ctx.plugin(service);
     ctx.llm.registerAdapter(['configured'], new Provider());
     const capture = await createCapture(ctx, { shutdownGrantMs: null,
       async verify() { return { shutdownGrantMs: null }; } }, () => {}, () => {});
@@ -68,7 +69,7 @@ test('native generation applies the capture sampling lock to the wire and ignore
     }
   }
   try {
-    for (const service of [Sessions, Projections, Llm]) await ctx.plugin(service);
+    for (const service of [Sessions, MemorySessionDataService, Projections, Llm]) await ctx.plugin(service);
     ctx.llm.registerAdapter(['configured'], new Provider());
     const capture = await createCapture(ctx, { shutdownGrantMs: null,
       async verify() { return { shutdownGrantMs: null }; } }, () => {}, () => {});

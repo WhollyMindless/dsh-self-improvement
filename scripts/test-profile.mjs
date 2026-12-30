@@ -13,12 +13,15 @@ assert.ok(npmCli, 'Run through npm run test:profile');
 const npm = (args, cwd) => execFileSync(process.execPath, [npmCli, ...args], {
   cwd, encoding: 'utf8', timeout: 300_000, stdio: 'pipe',
 });
+const manifest = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
+// The dsh release the adapter is built against, unless a run names another one.
+const dshVersion = process.env.DSH_PROFILE_TEST_VERSION || manifest.devDependencies['@deepseek-ai/dsh-agent'];
 // Cache only the host installation. Every test gets a new profile and store.
-const runtime = resolve(process.env.DSH_PROFILE_TEST_RUNTIME ?? '.artifacts/profile-runtime');
-console.log('Installing pinned dsh test runtime (cached on subsequent runs)');
+const runtime = resolve(process.env.DSH_PROFILE_TEST_RUNTIME ?? join('.artifacts/profile-runtime', dshVersion));
+console.log(`Installing dsh ${dshVersion} (cached on subsequent runs)`);
 mkdirSync(runtime, { recursive: true });
 writeFileSync(join(runtime, 'package.json'), JSON.stringify({ private: true, type: 'module', dependencies: {
-  '@deepseek-ai/dsh': '0.2.2-rc.5', '@deepseek-ai/dsh-sdk-client': '0.2.2-rc.5', pnpm: '11.28.5',
+  '@deepseek-ai/dsh': dshVersion, '@deepseek-ai/dsh-sdk-client': dshVersion, pnpm: '11.28.5',
 } }));
 npm(['install', '--ignore-scripts', '--no-audit', '--no-fund'], runtime);
 const cli = join(runtime, 'node_modules/@deepseek-ai/dsh/lib/bin.js');
@@ -44,7 +47,6 @@ function until(dir, predicate) {
 }
 try {
   const packed = JSON.parse(npm(['pack', '--ignore-scripts', '--json', '--pack-destination', root], repo))[0];
-  const manifest = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
   const engineVersion = manifest.peerDependencies['opencode-self-improvement'];
   assert.match(engineVersion, /^\d+\.\d+\.\d+$/);
   assert.equal(manifest.devDependencies['opencode-self-improvement'], engineVersion);
@@ -59,6 +61,8 @@ try {
   console.log(`Installed engine ${installedEngine.version} through the pnpm-backed plugin manager`);
   const config = dsh(['--profile', profile, '--dump-config']);
   assert.match(config, /id: osi-memory/);
+  // dsh 0.3 renamed its tool executors to tool registries.
+  const executor = config.includes('id: tool-registry-native') ? 'tool-registry' : 'tool-executor';
   for (const mode of ['native', 'ptc']) {
     const store = join(root, mode, 'memory');
     const evidence = join(store, 'evidence');
@@ -79,7 +83,7 @@ try {
           models: [{ id: 'scripted', contextWindow: 262144, maxTokens: 4096 }] } } } },
         { id: 'agent-default-model', config: { provider: 'profile-test', model: 'scripted' } },
         { id: 'osi-memory', config: { options: { autoCapture: scenario === 'capture' || scenario === 'shutdown' } } },
-        ...(mode === 'ptc' ? [{ id: 'tool-executor-native', disabled: true }, { id: 'tool-executor-ptc', disabled: false },
+        ...(mode === 'ptc' ? [{ id: `${executor}-native`, disabled: true }, { id: `${executor}-ptc`, disabled: false },
           { id: 'tool-fs', config: { applyPatch: false } }] : []),
         { insert: [{ id: 'profile-test-provider', name: pathToFileURL(join(repo, 'test/fixtures/profile-provider.mjs')).href,
           config: { mode, scenario, records } }] },

@@ -61,16 +61,16 @@ a running session.
 
 | Component | Pinned baseline |
 | --- | --- |
-| dsh and its SDK packages | `0.2.2-rc.5` |
-| Cordis | `4.1.0` |
+| dsh and its SDK packages | `0.4.0-rc.2`; supported from `0.2.2-rc.1` up to, not including, `0.5.0` |
+| Cordis | `4.3.0` |
 | Engine | npm `opencode-self-improvement@0.55.25` |
 | Adapter API | exact `0.1.0` |
-| Node | dsh requires `>=24.9.0`; tested with `24.15.0` |
+| Node | adapter requires `>=24.9.0`, dsh 0.3 and later `^24.22.3` or `>=26.13.1`; tested with `24.24.0` |
 
 The adapter owns its exact expected API version and refuses activation on a
-mismatch. Capture enables by default only when the pinned CLI's installed
-shutdown implementation verifies; an unknown or modified launcher leaves
-capture disabled with a warning. For engine upgrades and verification
+mismatch. Capture enables by default only when the installed CLI's shutdown
+code is the audited one; an unknown or modified launcher leaves capture
+disabled with a warning. For engine upgrades and verification
 commands, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Scope and limits

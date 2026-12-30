@@ -4,8 +4,22 @@
 
 Initial work used dsh tag
 [`dsh-v0.2.2-rc.5`](https://github.com/deepseek-ai/deepseek-harness/tree/dsh-v0.2.2-rc.5),
-commit `9c2670d3bce5275e0d1610272958121af87787bb`, and the corresponding npm SDK
-packages. Cordis is `4.1.0`.
+commit `9c2670d3bce5275e0d1610272958121af87787bb`. The adapter now builds and tests
+against the `0.4.0-rc.2` npm SDK packages and Cordis `4.3.0`.
+
+`engines.dsh` declares the supported host range, which dsh checks when it installs
+the plugin. `DSH_PROFILE_TEST_VERSION=<release> npm run test:profile` runs the twelve
+installed CLI scenarios on another dsh release. CI runs them on the pinned release
+and on `0.2.2-rc.1`, the oldest supported one. Before `0.2.2`, dsh's session
+projection API lacks the state handle that capture reads, so capture reports
+`capture_unavailable`.
+
+Two host changes since `0.2.2-rc.5` needed adapter changes:
+
+- dsh 0.3 rejects two assembled prompt sections with one name and sends only changed
+  sections. An omitted section stays in effect. The adapter therefore always supplies
+  one `osi-memory` section, which is empty when there is nothing to deliver.
+- Every dsh build renames and rebuilds the launcher files. See `src/lifetime.ts` below.
 
 The memory engine pin is the published npm package `opencode-self-improvement@0.55.25`;
 the pin line began at `0.42.0`, which includes the experimental public API and the
@@ -22,8 +36,8 @@ its declarations. The engine's installed-package suite runs the unchanged
 host/status consumer under both Bun and plain Node, with a Node-only typecheck
 before any native adapter SDK or Bun declarations are installed.
 
-Validation against this pin on Node 24.15.0: `npm run check` passes both
-typechecks and all nine native/package tests; `npm run test:profile` passes
+Validation against this pin on Node 24.24.0: `npm run check` passes both
+typechecks and all ten native/package tests; `npm run test:profile` passes
 all twelve installed CLI scenarios across native and PTC execution.
 See the [registry validation record](docs/validation-2026-12-02.md) for the
 fresh-install evidence and the distinction from an existing-profile upgrade.
@@ -60,8 +74,8 @@ semantics without sending the request ahead of the update.
 
 Two lifecycle facts constrain capture:
 
-- The pinned CLI's
-  [`process-shutdown.ts`](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/apps/cli/src/process-shutdown.ts)
+- The CLI's
+  [`process-shutdown.ts`](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.4.0-rc.2/apps/cli/src/process-shutdown.ts)
   enforces a **5,000 ms whole-application shutdown ceiling** and escalates a repeated
   interrupt immediately. This is an observed host limit, not an adapter timeout.
   The pinned memory engine defaults its capture request budget to 60,000 ms.
@@ -71,14 +85,17 @@ Two lifecycle facts constrain capture:
   and one durable `turn/end`. Conversely, `session/event` is a synchronous
   notification and cannot by itself hold the host open for asynchronous capture.
 
-`src/lifetime.ts` verifies the installed npm CLI version, entry point and SHA-256
-digests of the audited `bin` and `profile-boot` artifacts. Those artifacts connect
-the launcher to the controller and its default five-second ceiling. This reads
-the installed host contract independently of the adapter's declared grant; it
-does not execute private CLI code or impose an additional timeout. Changed bytes,
-another release, an SDK embedding or a missing CLI fail verification. Only capture
-is disabled, with a fixed warning and `auto_capture_disabled` evidence; manual
-features still load. Updating the pins requires a new source audit and tests.
+`src/lifetime.ts` follows the installed npm CLI from its entry point to the
+`profile-boot` file that holds the shutdown controller. It verifies the SHA-256
+digest of the controller's code, which contains the five-second ceiling, and that
+its only caller uses that default. File names and unrelated launcher code may differ:
+the controller is byte-identical in every release checked from `0.1.7-rc.2` to
+`0.4.1-alpha.1`. This reads the installed host contract independently of the
+adapter's declared grant; it does not execute private CLI code or impose an
+additional timeout. A changed controller, a changed caller, an SDK embedding or a
+missing CLI fail verification. Only capture is disabled, with a fixed warning and
+`auto_capture_disabled` evidence; manual features still load. A changed controller
+requires a new source audit and tests.
 
 `src/capture.ts` registers a host-only native log projection. Genuine user text
 and completed assistant text occupy stable transcript slots; reasoning, attempts,
@@ -130,9 +147,9 @@ asserts the experimental API version at activation.
 
 Reference documents from the pinned dsh tree:
 
-- [Plugin packaging and peer resolution](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/user/develop/basic/publish.md)
-- [Extension points](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/cookbook/extension-cookbook.md)
-- [Native tool execution](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/cookbook/adding-a-tool.md)
+- [Plugin packaging and peer resolution](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.4.0-rc.2/docs/user/develop/basic/publish.md)
+- [Extension points](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.4.0-rc.2/docs/cookbook/extension-cookbook.md)
+- [Native tool execution](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.4.0-rc.2/docs/cookbook/adding-a-tool.md)
 
 ## Tests and their limits
 
@@ -156,8 +173,8 @@ installed package also runs the real-agent capture scenario described below.
 service with a scripted provider. The model requests and tool calls follow dsh's
 normal route. Assertions cover memory tools presented to the model, a gated write
 made by the model, matching memory in the next session's first outgoing request,
-foreign-project isolation, the non-final stopping notification, and disposal
-waiting for an in-flight read. Omitting the adapter's cleanup join was tested as
+foreign-project isolation, withdrawal of a memory deleted while a session uses it,
+the non-final stopping notification, and disposal waiting for an in-flight read. Omitting the adapter's cleanup join was tested as
 a mutation and fails the disposal assertion. The original late prompt hook fails
 the outgoing-request assertion.
 
@@ -173,7 +190,8 @@ isolation, configured model overrides, a steered final turn, and late facts afte
 turn 40 before and after compaction. It checks a provider exception containing an
 opaque synthetic key against both output streams and persisted evidence. Controlled
 providers exercise timeout, explicit shutdown, ignored cancellation and queued-work
-receipts. A modified published CLI artifact disables capture while keeping tools.
+receipts. A published CLI artifact with a changed shutdown limit or caller disables
+capture while keeping tools; an unrelated change does not.
 
 `test/projection.test.ts` drives native session log appends to verify stable slots
 across two compactions, synthetic-text exclusion and the immutability of an admitted
@@ -205,7 +223,7 @@ backend. Tests assert a trailing scoped anchor, unchanged system prefix and tool
 schemas, successful retry after a scripted summary failure, no completion receipt
 for failure, one receipt per success, and a prior file detail still present in the
 native checkpoint on the next summarization. A foreign project receives no anchor.
-The profile test is separate from the nine smaller tests because of its larger
+The profile test is separate from the ten smaller tests because of its larger
 installation; both run in CI.
 
 `test/compaction.test.ts` checks the translation boundary with real native event
@@ -250,7 +268,7 @@ that legacy field in an untyped profile, establish read evidence for an ownerles
 session, and prove its project write is refused and cannot appear in another
 session's recall. Reintroducing the forwarding makes the new assertion fail.
 
-`.nvmrc` selects the tested Node `24.15.0`; a dependency-free version check rejects
+`.nvmrc` selects the tested Node `24.24.0`; a dependency-free version check rejects
 Node below `24.9.0` before build or tests load the SDK. A boundary test covers
 Node 20, 22, 24.8, 24.9, the tested version and the next major version. This is a
 version-check test, not a claim of SDK compatibility on an untested Node release.

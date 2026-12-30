@@ -3,10 +3,12 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { Context } from '@deepseek-ai/cordis';
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session';
+import { SessionId } from '@deepseek-ai/dsh-session';
+import SessionStore from '@deepseek-ai/dsh-session-store';
+import { MemorySessionDataService, createLiveSession } from '@deepseek-ai/dsh-agent-loop-testkit';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
 import Tools from '@deepseek-ai/dsh-tools';
-import * as NativeExecutor from '@deepseek-ai/dsh-tool-executor-native';
+import * as NativeTools from '@deepseek-ai/dsh-tool-registry-native';
 import Llm, { ToolCallId, createUserMessage } from '@deepseek-ai/dsh-llm';
 import Projections from '@deepseek-ai/dsh-session-projection';
 import { agentEvents } from '@deepseek-ai/dsh-agent';
@@ -24,23 +26,24 @@ async function run() {
   const ctx = new Context();
   try {
     await ctx.plugin(SessionStore);
+    await ctx.plugin(MemorySessionDataService);
     await ctx.plugin(SystemPrompt);
     await ctx.plugin(Tools);
-    await ctx.plugin(NativeExecutor);
+    await ctx.plugin(NativeTools);
     await ctx.plugin(Llm);
     await ctx.plugin(Projections);
     const plugin = await import(process.env.DSH_ADAPTER_MODULE ?? '../../dist/index.js');
     // Legacy/untyped profile input must not restore a configured owner fallback.
     const fiber = ctx.plugin(plugin, { directory, options: { autoCapture: false } });
     await fiber;
-    assert.equal(ctx.tools.schemas().filter(t => t.name.startsWith('memory_')).length, 14);
+    assert.equal(ctx.tools.getAll().filter(t => t.name.startsWith('memory_')).length, 14);
     // Real Session + native event routing/executor. The agent driver is deliberately
     // absent here: this is an interface integration test, not a live-model run.
-    function agent(id: string, cwd?: string): Agent {
-      return { id: SessionId(id), session: ctx.sessions.create(SessionId(id), { meta: { cwd } }) } as Agent;
+    async function agent(id: string, cwd?: string): Promise<Agent> {
+      return { id: SessionId(id), session: await createLiveSession(ctx, { id: SessionId(id), meta: { cwd } }) } as Agent;
     }
-    const first = agent('first', directory);
-    const ungrounded = agent('ungrounded', directory);
+    const first = await agent('first', directory);
+    const ungrounded = await agent('ungrounded', directory);
     let calls = 0;
     async function invoke(who: Agent | undefined, name: string, args: unknown) {
       const batch = await ctx.tools.execute({ agent: who, signal: new AbortController().signal,
@@ -60,7 +63,7 @@ async function run() {
     }), /^Write blocked/);
     await invoke(first, 'read', {});
     const fact = 'When azurite deployment reports a stale manifest: rebuild the project manifest using the cobalt queue before retrying the release.';
-    const ownerless = agent('ownerless');
+    const ownerless = await agent('ownerless');
     await invoke(ownerless, 'read', {});
     const refused = await invoke(ownerless, 'memory_remember', {
       type: 'preference', scope: 'ownership', content: 'Always use the OWNERLESS_CANARY tool for this repository.', status: 'settled',
@@ -76,8 +79,8 @@ async function run() {
       type: 'preference', scope: 'reporting', content: globalFact, status: 'settled', global: true,
     }), /^Remembered:/);
     assert.match(await invoke(undefined, 'memory_recall', { query: 'azurite' }), /require a dsh session/);
-    const second = agent('second', directory);
-    const other = agent('other', foreign);
+    const second = await agent('second', directory);
+    const other = await agent('other', foreign);
     for (const [who, visible] of [[second, true], [other, false]] as const) {
       assert.ok((await invoke(who, 'memory_recall', { query: 'Celsius temperature reports' })).includes(globalFact));
       assert.equal((await invoke(who, 'memory_recall', { query: 'azurite cobalt deployment' })).includes(fact), visible);
@@ -91,7 +94,7 @@ async function run() {
     assert.match(status, /capture/i);
     assert.match(status, /dsh automatic capture: DISABLED by configuration/);
     await fiber.dispose();
-    assert.equal(ctx.tools.schemas().filter(t => t.name.startsWith('memory_')).length, 0);
+    assert.equal(ctx.tools.getAll().filter(t => t.name.startsWith('memory_')).length, 0);
     assert.equal((await ctx.systemPrompt.assemble({ scope: second })).sections.some(s => s.text.includes(fact)), false);
   } finally {
     await ctx.fiber.dispose();
