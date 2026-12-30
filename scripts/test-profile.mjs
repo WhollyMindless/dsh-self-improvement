@@ -24,7 +24,7 @@ npm(['install', '--ignore-scripts', '--no-audit', '--no-fund'], runtime);
 const cli = join(runtime, 'node_modules/@deepseek-ai/dsh/lib/bin.js');
 const { DeepSeekHarness } = await import(pathToFileURL(join(runtime, 'node_modules/@deepseek-ai/dsh-sdk-client/lib/index.js')).href);
 const root = mkdtempSync(join(tmpdir(), 'dsh-profile-'));
-const profile = 'adapter-test';
+const profile = 'work';
 const home = join(root, 'home');
 const env = { ...process.env, DSH_HOME: home };
 const pathKey = Object.keys(env).find(k => k.toLowerCase() === 'path') ?? 'PATH';
@@ -49,15 +49,22 @@ try {
   assert.match(engineVersion, /^\d+\.\d+\.\d+$/);
   assert.equal(manifest.devDependencies['opencode-self-improvement'], engineVersion);
   dsh(['--profile', profile, '--from-default-profile', 'sdk', '--dump-config']);
-  // Exercise the documented bundle flow and pnpm's default security policy.
+  // Keep the README commands in sync with this run. Only substitute the local tarball.
+  const add = ['plugin', '--profile', profile, 'add', '--ignore-scripts',
+    `opencode-self-improvement@${engineVersion}`];
+  const dump = ['--profile', profile, '--dump-config'];
+  const readme = readFileSync(join(repo, 'README.md'), 'utf8');
+  const install = readme.split('## Install')[1]?.split('\n## ')[0];
+  assert.deepEqual(install?.match(/^dsh .+$/gm),
+    [`dsh ${add.join(' ')} ${manifest.name}`, `dsh ${dump.join(' ')}`],
+    'README install and verification commands must match the tested profile flow');
   console.log('Installing packed adapter and engine peer into a fresh dsh profile');
-  dsh(['plugin', '--profile', profile, 'add', '--ignore-scripts',
-    `opencode-self-improvement@${engineVersion}`, join(root, packed.filename)]);
+  dsh([...add, join(root, packed.filename)]);
   const installedEngine = JSON.parse(readFileSync(join(home, 'profiles', profile,
     'node_modules/opencode-self-improvement/package.json'), 'utf8'));
   assert.equal(installedEngine.version, engineVersion, 'the fresh pnpm profile must use the registry release');
   console.log(`Installed engine ${installedEngine.version} through the pnpm-backed plugin manager`);
-  const config = dsh(['--profile', profile, '--dump-config']);
+  const config = dsh(dump);
   assert.match(config, /id: osi-memory/);
   for (const mode of ['native', 'ptc']) {
     const store = join(root, mode, 'memory');
