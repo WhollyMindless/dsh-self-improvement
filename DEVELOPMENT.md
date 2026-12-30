@@ -10,9 +10,7 @@ against the `0.4.0-rc.2` npm SDK packages and Cordis `4.3.0`.
 `engines.dsh` declares the supported host range, which dsh checks when it installs
 the plugin. `DSH_PROFILE_TEST_VERSION=<release> npm run test:profile` runs the twelve
 installed CLI scenarios on another dsh release. CI runs them on the pinned release
-and on `0.2.2-rc.1`, the oldest supported one. Before `0.2.2`, dsh's session
-projection API lacks the state handle that capture reads, so capture reports
-`capture_unavailable`.
+and on `0.2.2-rc.5`, the oldest supported one.
 
 Two host changes since `0.2.2-rc.5` needed adapter changes:
 

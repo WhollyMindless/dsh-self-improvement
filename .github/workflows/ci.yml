@@ -24,4 +24,4 @@ jobs:
       - name: npm run test:profile (oldest supported dsh)
         run: npm run test:profile
         env:
-          DSH_PROFILE_TEST_VERSION: 0.2.2-rc.1
+          DSH_PROFILE_TEST_VERSION: 0.2.2-rc.5

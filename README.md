@@ -61,7 +61,7 @@ a running session.
 
 | Component | Pinned baseline |
 | --- | --- |
-| dsh and its SDK packages | `0.4.0-rc.2`; supported from `0.2.2-rc.1` up to, not including, `0.5.0` |
+| dsh and its SDK packages | `0.4.0-rc.2`; supported from `0.2.2-rc.5` up to, not including, `0.5.0` |
 | Cordis | `4.3.0` |
 | Engine | npm `opencode-self-improvement@0.55.25` |
 | Adapter API | exact `0.1.0` |

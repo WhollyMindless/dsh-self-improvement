@@ -30,13 +30,11 @@ export async function installedLifetime(): Promise<CaptureLifetime> {
     if (JSON.parse(await readFile(manifest, 'utf8')).name !== '@deepseek-ai/dsh') {
       throw new Error('Unverified dsh release');
     }
-    // bin.js -> bin-<build>.js (absent before 0.2.2-rc.2) -> profile-boot.js
-    // -> profile-boot-<build>.js, which holds the controller.
-    let launcher = await read('bin.js');
-    const main = /import\("\.\/(bin-[\w-]+\.js)"\)/.exec(launcher)?.[1];
-    if (main) launcher = await read(main);
+    // bin.js -> bin-<build>.js -> profile-boot.js -> profile-boot-<build>.js,
+    // which holds the controller.
+    const main = /import\("\.\/(bin-[\w-]+\.js)"\)/.exec(await read('bin.js'))?.[1];
     const boot = /from "\.\/(profile-boot-[\w-]+\.js)"/.exec(await read('profile-boot.js'))?.[1];
-    if (!boot || !launcher.includes('import("./profile-boot.js")')) {
+    if (!main || !boot || !(await read(main)).includes('import("./profile-boot.js")')) {
       throw new Error('Unverified dsh launcher');
     }
     const source = await read(boot);
