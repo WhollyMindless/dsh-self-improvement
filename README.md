@@ -27,11 +27,24 @@ adapter's implementation is imported or copied.
 
 ## Install
 
-Install into a dsh profile together with the exact tested engine peer:
+Replace `work` in both commands with the name of the dsh profile you use.
+Install the adapter and its exact engine peer together, then check the profile:
 
 ```sh
-dsh plugin add opencode-self-improvement@0.59.18 ocsi-dsh
+dsh plugin --profile work add --ignore-scripts opencode-self-improvement@0.59.18 ocsi-dsh
+dsh --profile work --dump-config
 ```
+
+Look for `id: osi-memory` in the output. The `--ignore-scripts` flag skips
+dependency install scripts for this command. Without it, pnpm 11 and 12 can
+stop at esbuild with `ERR_PNPM_IGNORED_BUILDS`.
+
+If an earlier install failed, a [retry can succeed without registering the
+bundle](https://github.com/deepseek-ai/deepseek-harness/discussions/7008).
+If `osi-memory` is missing and you just added `ocsi-dsh` to a fresh profile,
+run `dsh plugin --profile work remove ocsi-dsh` with that profile name, then
+repeat both commands above. For an existing configured plugin, check the
+profile's bundle settings before making changes.
 
 Keep the engine version in step with this adapter's `peerDependencies`; bump
 the two together. Set `OPENCODE_MEMORY_DIR` before starting dsh to choose the
