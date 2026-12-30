@@ -232,7 +232,7 @@ try {
       const before = finishes();
       const errored = receipt(lines => (lines.match(/ev=auto_capture_finish\b/g) ?? []).length > before);
       await send('provider-error');
-      assert.match(await errored, /Capture provider request failed/);
+      assert.match(await errored, /ev=auto_capture_refused\b[^\n]*session=provider-error[^\n]*reason=\S+/);
       const failed = provider.requests.filter(r => r.purpose).at(-1)!;
       assert.equal(failed.provider, 'lightweight');
       assert.equal(failed.model, 'cheap-model');
