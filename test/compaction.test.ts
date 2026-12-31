@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getEventListeners } from 'node:events';
 import { Context } from '@deepseek-ai/cordis';
-import Sessions, { SessionId } from '@deepseek-ai/dsh-session';
+import { SessionId } from '@deepseek-ai/dsh-session';
+import Sessions from '@deepseek-ai/dsh-session-store';
+import { MemorySessionDataService, createLiveSession } from '@deepseek-ai/dsh-agent-loop-testkit';
 import Llm from '@deepseek-ai/dsh-llm';
 import type { GenerateOptions } from '@deepseek-ai/dsh-llm';
 import { CompactionId } from '@deepseek-ai/dsh-compaction';
@@ -13,8 +15,9 @@ test('native compaction seam preserves prefix/routing, gates completion, and awa
   const ctx = new Context();
   try {
     await ctx.plugin(Sessions);
+    await ctx.plugin(MemorySessionDataService);
     await ctx.plugin(Llm);
-    const session = ctx.sessions.create(SessionId('owner'), { meta: { cwd: process.cwd() } });
+    const session = await createLiveSession(ctx, { id: SessionId('owner'), meta: { cwd: process.cwd() } });
     const events: CompactionEvent[] = [];
     let prepare: (() => Promise<void>) | undefined;
     let completion: (() => Promise<void>) | undefined;
