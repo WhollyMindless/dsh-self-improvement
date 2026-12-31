@@ -66,6 +66,12 @@ try {
   console.log(`Installed engine ${installedEngine.version} through the pnpm-backed plugin manager`);
   const config = dsh(dump);
   assert.match(config, /id: osi-memory/);
+  // Apply the README row itself: a stale package name makes dsh silently skip
+  // the patch, including a user's opt-out, while still exiting successfully.
+  const documentedRow = readFileSync(join(repo, 'README.md'), 'utf8')
+    .match(/```yaml\r?\n(- id: osi-memory[\s\S]*?)```/)[1];
+  const optOutPatch = join(root, 'documented-opt-out.patch.yml');
+  writeFileSync(optOutPatch, documentedRow.replace('autoCapture: true', 'autoCapture: false'));
   for (const mode of ['native', 'ptc']) {
     const store = join(root, mode, 'memory');
     const evidence = join(store, 'evidence');
@@ -77,7 +83,7 @@ try {
       execFileSync('git', ['init', '--quiet', dir]);
       writeFileSync(join(dir, 'README.md'), fact);
     }
-    for (const scenario of ['capture', 'recall', 'foreign', 'shutdown', 'compaction', 'foreign-compaction']) {
+    for (const scenario of ['capture', 'recall', 'foreign', 'shutdown', 'compaction', 'foreign-compaction', 'opt-out']) {
       const records = join(root, mode, `${scenario}.jsonl`);
       writeFileSync(records, '');
       const patch = join(root, mode, `${scenario}.patch.yml`);
@@ -86,7 +92,7 @@ try {
           models: [{ id: 'scripted', contextWindow: 262144, maxTokens: 4096 }] } } } },
         { id: 'agent-default-model', config: { provider: 'profile-test', model: 'scripted' } },
         { id: 'osi-memory', config: { options: {
-          autoCapture: scenario === 'capture' || scenario === 'shutdown',
+          autoCapture: ['capture', 'shutdown', 'opt-out'].includes(scenario),
           captureOptions: { 'profile-test/scripted': { temperature: 0.35 } },
         } } },
         ...(mode === 'ptc' ? [{ id: 'tool-executor-native', disabled: true }, { id: 'tool-executor-ptc', disabled: false },
@@ -95,7 +101,8 @@ try {
           config: { mode, scenario, records } }] },
       ]));
       const cwd = scenario.startsWith('foreign') ? foreign : project;
-      const harness = new DeepSeekHarness({ dshBin: cli, profile, dshHome: home, patches: [patch],
+      const harness = new DeepSeekHarness({ dshBin: cli, profile, dshHome: home,
+        patches: scenario === 'opt-out' ? [patch, optOutPatch] : [patch],
         processCwd: cwd, cwd, env: { ...env, OPENCODE_MEMORY_DIR: store },
         provider: 'profile-test', model: 'scripted', initializeTimeoutMs: 60_000, requestTimeoutMs: 60_000 });
       try {
@@ -114,6 +121,8 @@ try {
           assert.match(seen(), /recalled_via_tool/);
         } else if (scenario === 'foreign') {
           assert.match(seen(), /foreign_isolated/);
+        } else if (scenario === 'opt-out') {
+          assert.match(seen(), /capture_opt_out_verified/);
         } else if (scenario.includes('compaction')) {
           const completions = () => (readRows(evidence).match(/ev=t2_compaction\b/g) ?? []).length;
           const before = completions();
@@ -148,6 +157,9 @@ try {
       if (scenario === 'shutdown') {
         assert.match(readFileSync(records, 'utf8'), /capture_cancelled/);
         assert.match(readRows(evidence), /reason=host_shutdown/);
+      }
+      if (scenario === 'opt-out') {
+        assert.ok(!readFileSync(records, 'utf8').includes('capture_started'), 'the documented opt-out must suppress capture');
       }
       console.log(`PASS full CLI ${mode}/${scenario}`);
     }

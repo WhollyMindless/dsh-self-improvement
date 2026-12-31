@@ -96,6 +96,14 @@ supported. If the selected effort is unavailable, DSH uses the route default.
 The adapter ignores other fields. When `captureModel` is omitted, the
 adapter warns once at capture setup about malformed entries without
 printing their values.
+Delegated subagent sessions do not trigger automatic capture or contribute their
+model-authored task prompts as user guidance. Manual memory tools remain available.
+
+Memory belongs to the session's original project directory in its dsh session
+header. The `working_directory` tool changes where host tools execute, but recall,
+writes, capture, and compaction anchors remain scoped to the original project.
+Start a new session when moving to another repository. Sessions without an
+original directory cannot write project memory.
 
 ## Tested baseline
 
