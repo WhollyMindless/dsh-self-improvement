@@ -4,10 +4,22 @@
 
 Initial work used dsh tag
 [`dsh-v0.2.2-rc.5`](https://github.com/deepseek-ai/deepseek-harness/tree/dsh-v0.2.2-rc.5),
-commit `9c2670d3bce5275e0d1610272958121af87787bb`, and the corresponding npm SDK
-packages. Cordis is `4.1.0`.
+commit `9c2670d3bce5275e0d1610272958121af87787bb`. The adapter now builds and tests
+against the `0.4.0-rc.2` npm SDK packages and Cordis `4.3.0`.
 
-The memory engine pin is the published npm package `opencode-self-improvement@0.59.22`;
+`engines.dsh` declares the supported host range, which dsh checks when it installs
+the plugin. `DSH_PROFILE_TEST_VERSION=<release> npm run test:profile` runs the fourteen
+installed CLI scenarios on another dsh release. CI runs them on the pinned release
+and on `0.2.2-rc.5`, the oldest supported one.
+
+Two host changes since `0.2.2-rc.5` needed adapter changes:
+
+- dsh 0.3 rejects two assembled prompt sections with one name and sends only changed
+  sections. An omitted section stays in effect. The adapter therefore always supplies
+  one `osi-memory` section, which is empty when there is nothing to deliver.
+- Every dsh build renames and rebuilds the launcher files. See `src/lifetime.ts` below.
+
+The memory engine pin is the published npm package `opencode-self-improvement@0.59.35`;
 the pin line began at `0.42.0`, which includes the experimental public API and the
 Node-only consumer fix for
 [upstream #623](https://github.com/abogartz/opencode-self-improvement/issues/623).
@@ -60,8 +72,8 @@ semantics without sending the request ahead of the update.
 
 Two lifecycle facts constrain capture:
 
-- The pinned CLI's
-  [`process-shutdown.ts`](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/apps/cli/src/process-shutdown.ts)
+- The CLI's
+  [`process-shutdown.ts`](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.4.0-rc.2/apps/cli/src/process-shutdown.ts)
   enforces a **5,000 ms whole-application shutdown ceiling** and escalates a repeated
   interrupt immediately. This is an observed host limit, not an adapter timeout.
   The pinned memory engine defaults its capture request budget to 60,000 ms.
@@ -71,14 +83,17 @@ Two lifecycle facts constrain capture:
   and one durable `turn/end`. Conversely, `session/event` is a synchronous
   notification and cannot by itself hold the host open for asynchronous capture.
 
-`src/lifetime.ts` verifies the installed npm CLI version, entry point and SHA-256
-digests of the audited `bin` and `profile-boot` artifacts. Those artifacts connect
-the launcher to the controller and its default five-second ceiling. This reads
-the installed host contract independently of the adapter's declared grant; it
-does not execute private CLI code or impose an additional timeout. Changed bytes,
-another release, an SDK embedding or a missing CLI fail verification. Only capture
-is disabled, with a fixed warning and `auto_capture_disabled` evidence; manual
-features still load. Updating the pins requires a new source audit and tests.
+`src/lifetime.ts` follows the installed npm CLI from its entry point to the
+`profile-boot` file that holds the shutdown controller. It verifies the SHA-256
+digest of the controller's code, which contains the five-second ceiling, and that
+its only caller uses that default. File names and unrelated launcher code may differ:
+the controller is byte-identical in every release checked from `0.1.7-rc.2` to
+`0.4.1-alpha.1`. This reads the installed host contract independently of the
+adapter's declared grant; it does not execute private CLI code or impose an
+additional timeout. A changed controller, a changed caller, an SDK embedding or a
+missing CLI fail verification. Only capture is disabled, with a fixed warning and
+`auto_capture_disabled` evidence; manual features still load. A changed controller
+requires a new source audit and tests.
 
 `src/capture.ts` registers a host-only native log projection. Genuine user text
 and completed assistant text occupy stable transcript slots; reasoning, attempts,
@@ -130,9 +145,9 @@ asserts the experimental API version at activation.
 
 Reference documents from the pinned dsh tree:
 
-- [Plugin packaging and peer resolution](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/user/develop/basic/publish.md)
-- [Extension points](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/cookbook/extension-cookbook.md)
-- [Native tool execution](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/cookbook/adding-a-tool.md)
+- [Plugin packaging and peer resolution](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.4.0-rc.2/docs/user/develop/basic/publish.md)
+- [Extension points](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.4.0-rc.2/docs/cookbook/extension-cookbook.md)
+- [Native tool execution](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.4.0-rc.2/docs/cookbook/adding-a-tool.md)
 
 ## Tests and their limits
 
@@ -160,7 +175,8 @@ installed package also runs the real-agent capture scenario described below.
 service with a scripted provider. The model requests and tool calls follow dsh's
 normal route. Assertions cover memory tools presented to the model, a gated write
 made by the model, matching memory in the next session's first outgoing request,
-foreign-project isolation, the non-final stopping notification, and disposal
+foreign-project isolation, withdrawal of a deleted memory in a running session,
+the non-final stopping notification, and disposal
 finishing while an unrelated host read remains blocked. Adapter-owned work is
 still joined. The original late prompt hook fails the outgoing-request assertion.
 
@@ -176,10 +192,10 @@ isolation, configured model overrides, a steered final turn, and late facts afte
 turn 40 before and after compaction. It checks a provider exception containing an
 opaque synthetic key against both output streams and persisted evidence. Controlled
 providers exercise timeout, explicit shutdown, ignored cancellation and queued-work
-receipts. A modified published CLI artifact disables capture while keeping tools
-and reports the actual disabled reason. A disposal during startup releases the
-runtime, subagent turns never start extraction, and a guided candidate must be
-grounded by the real read's `file_path`.
+receipts. Changing the shutdown limit or caller disables capture while keeping
+tools and reporting the disabled reason. Unrelated changes leave capture enabled.
+Disposal during startup releases the runtime, subagent turns never start
+extraction, and a guided candidate must be grounded by the real read's `file_path`.
 
 `test/projection.test.ts` drives native session log appends to verify stable slots
 across two compactions, synthetic-text exclusion and the immutability of an admitted
@@ -216,7 +232,7 @@ native checkpoint on the next summarization. A foreign project receives no ancho
 The README configuration row is applied as an actual profile patch with
 `autoCapture: false`; native and PTC tools must report capture disabled and the
 provider must see no extraction. There are fourteen installed-profile scenarios.
-The profile test is separate from the nine smaller tests because of its larger
+The profile test is separate from the native and package tests because of its larger
 installation; both run in CI.
 
 `test/compaction.test.ts` checks the translation boundary with real native event
@@ -261,7 +277,7 @@ that legacy field in an untyped profile, establish read evidence for an ownerles
 session, and prove its project write is refused and cannot appear in another
 session's recall. Reintroducing the forwarding makes the new assertion fail.
 
-`.nvmrc` selects the tested Node `24.15.0`; a dependency-free version check rejects
+`.nvmrc` selects the tested Node `24.24.0`; a dependency-free version check rejects
 Node below `24.9.0` before build or tests load the SDK. A boundary test covers
 Node 20, 22, 24.8, 24.9, the tested version and the next major version. This is a
 version-check test, not a claim of SDK compatibility on an untested Node release.

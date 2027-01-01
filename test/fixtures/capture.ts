@@ -7,11 +7,13 @@ import { execFileSync } from 'node:child_process';
 import { Context } from '@deepseek-ai/cordis';
 import Agents from '@deepseek-ai/dsh-agent';
 import AgentLoop from '@deepseek-ai/dsh-agent-loop';
-import Sessions, { SessionId } from '@deepseek-ai/dsh-session';
+import { SessionId } from '@deepseek-ai/dsh-session';
+import Sessions from '@deepseek-ai/dsh-session-store';
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit';
 import Projections from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
 import Tools from '@deepseek-ai/dsh-tools';
-import * as Executor from '@deepseek-ai/dsh-tool-executor-native';
+import * as NativeTools from '@deepseek-ai/dsh-tool-registry-native';
 import Llm, { LlmAdapter, LlmError, createUserMessage, ReasoningEffortId, ToolCallId } from '@deepseek-ai/dsh-llm';
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm';
 
@@ -105,7 +107,9 @@ class Provider extends LlmAdapter {
 }
 const ctx = new Context();
 try {
-  for (const service of [Llm, Sessions, Projections, SystemPrompt, Tools, Executor, Agents]) await ctx.plugin(service);
+  for (const service of [Llm, Sessions, MemorySessionDataService, Projections, SystemPrompt, Tools, NativeTools, Agents]) {
+    await ctx.plugin(service);
+  }
   await ctx.plugin(AgentLoop, { agents: [] });
   const provider = new Provider();
   ctx.llm.registerAdapter(['scripted', 'lightweight'], provider);
@@ -140,7 +144,7 @@ try {
       release.resolve();
       await disposal;
       await receipt(lines => /ev=auto_capture_dispose\b/.test(lines));
-      assert.equal(ctx.tools.schemas().filter(tool => tool.name.startsWith('memory_')).length, 0);
+      assert.equal(ctx.tools.getAll().filter(tool => tool.name.startsWith('memory_')).length, 0);
     } finally {
       release.resolve();
       fs.readFile = originalRead;
@@ -165,7 +169,7 @@ try {
       ...(process.env.DSH_CAPTURE_SAMPLING_TEST
         ? { generateOverrides: { options: { temperature: 0, reasoning_effort: 'none' } } } : {}) } });
     await fiber;
-    assert.equal(ctx.tools.schemas().filter(t => t.name.startsWith('memory_')).length, 14);
+    assert.equal(ctx.tools.getAll().filter(t => t.name.startsWith('memory_')).length, 14);
     const handles: Awaited<ReturnType<typeof ctx.agents.create>>[] = [];
     const send = async (id: string, message = fact, directory = project, model = 'conversation-model', origin?: 'subagent') => {
       const handle = await ctx.agents.create({ sessionId: SessionId(id), meta: { cwd: directory, ...(origin ? { origin } : {}) },
@@ -313,6 +317,7 @@ try {
         assert.ok(failed, `expected a capture request for ${id}`);
         assert.equal(failed.provider, 'lightweight');
         assert.equal(failed.model, 'cheap-model');
+        assert.equal(failed.temperature, undefined);
       }
       assert.ok(!evidence().includes(opaque));
       for (const id of ['long-original', 'long-compacted']) {

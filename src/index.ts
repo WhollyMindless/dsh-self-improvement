@@ -169,11 +169,15 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
           await compaction?.settled(agent.id);
           await pendingPrompts.get(agent.id);
           identity(agent);
+          const parts: string[] = [];
           await value.context({ sessionID: agent.id, observedResults: [],
-            appendSystem(text) {
-              assembly.sections.push({ name: 'osi-memory', text, interpolate: false });
-            },
+            appendSystem: text => parts.push(text),
           });
+          // One section, even when empty: dsh allows a name once, and since 0.3
+          // it sends only changed sections. Leaving this out would keep the
+          // previous memories in the conversation. The order places it last.
+          assembly.sections.push({ name: 'osi-memory', order: 20_000,
+            text: parts.join('\n\n'), interpolate: false });
           return assembly;
         })());
       }));
