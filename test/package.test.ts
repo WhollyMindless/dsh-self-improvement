@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { build } from 'esbuild';
-import { cliFixture } from './helpers/cli.js';
+import { cliFixture, dshVersion } from './helpers/cli.js';
 
 const VERSION_DECLARATION = /\bADAPTER_API_VERSION\w* = "0\.1\.0"/;
 
@@ -51,8 +51,8 @@ test('packed adapter installs outside checkout and runs under plain Node', async
     writeFileSync(join(root, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
     npm(['install', '--ignore-scripts', '--no-audit', '--no-fund', join(root, packed.filename),
       engine,
-      '@deepseek-ai/dsh-tool-executor-native@0.2.2-rc.5', '@deepseek-ai/dsh-agent-loop@0.2.2-rc.5',
-      '@deepseek-ai/dsh-session-projection@0.2.2-rc.5'], root);
+      ...['agent-loop', 'agent-loop-testkit', 'session-projection', 'session-store', 'tool-registry-native']
+        .map(name => `@deepseek-ai/dsh-${name}@${dshVersion}`)], root);
     const manifest = JSON.parse(readFileSync(join(root, 'node_modules/ocsi-dsh/package.json'), 'utf8'));
     assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
     const installedEngine = join(root, 'node_modules/opencode-self-improvement');

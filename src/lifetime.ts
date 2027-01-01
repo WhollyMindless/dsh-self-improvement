@@ -4,15 +4,12 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import type { CaptureLifetime } from 'opencode-self-improvement/host';
 
-// Audited npm 0.2.2-rc.5 artifacts: profile boot calls this controller with its
-// default 5s whole-application ceiling. Hash the launcher AND implementation,
-// not merely a version or an exported constant that may disagree with dispatch.
-const artifacts = {
-  'bin.js': '36f86742e0c3cc1c3b2dbaa6582ee00b0c37bc4f5a190f7531b5303bf3efb6d9',
-  'bin-CwxESKe-.js': '6d6f81facede1b4abe66e69ee570caf74e9f6aaa1de354568be2debe1109f266',
-  'profile-boot.js': 'a21b184b267566b72081313cbd3a879bf6d40e7a70e9801fad9d84bd01432e8a',
-  'profile-boot-QhDEDXsF.js': 'c7ff07e9b156cddb762cc7b2b32b6499880b73eef4c52281ee0d8af792f57878',
-};
+// dsh has no public API for its shutdown limit. Its launcher gives the whole
+// application 5 s, then exits. Every build renames and rebuilds the launcher
+// files, but this controller's source has been the same since 0.1.7-rc.2.
+// Audit that code and its one caller, so a new dsh release keeps capture only
+// while its shutdown behavior is unchanged.
+const CONTROLLER = '3b0fefe46d9e9c8bdf0ea27059cde511878267ab82beecd1f8f664f6aedb3f07';
 
 /** No private host imports/execution. An unfamiliar launcher disables capture. */
 export async function installedLifetime(): Promise<CaptureLifetime> {
@@ -24,19 +21,28 @@ export async function installedLifetime(): Promise<CaptureLifetime> {
   const entry = await realpath(process.argv[1]);
   const require = createRequire(entry);
   const manifest = require.resolve('@deepseek-ai/dsh/package.json');
-  if (entry !== await realpath(join(dirname(manifest), 'lib', 'bin.js'))) {
+  const lib = join(dirname(manifest), 'lib');
+  if (entry !== await realpath(join(lib, 'bin.js'))) {
     throw new Error('Unverified dsh launcher');
   }
+  const read = (file: string) => readFile(join(lib, file), 'utf8');
   const verify = async () => {
-    const pkg = JSON.parse(await readFile(manifest, 'utf8'));
-    if (pkg.name !== '@deepseek-ai/dsh' || pkg.version !== '0.2.2-rc.5') {
+    if (JSON.parse(await readFile(manifest, 'utf8')).name !== '@deepseek-ai/dsh') {
       throw new Error('Unverified dsh release');
     }
-    for (const [file, expected] of Object.entries(artifacts)) {
-      const bytes = await readFile(join(dirname(manifest), 'lib', file));
-      if (createHash('sha256').update(bytes).digest('hex') !== expected) {
-        throw new Error('Unverified dsh shutdown implementation');
-      }
+    // bin.js -> bin-<build>.js -> profile-boot.js -> profile-boot-<build>.js,
+    // which holds the controller.
+    const main = /import\("\.\/(bin-[\w-]+\.js)"\)/.exec(await read('bin.js'))?.[1];
+    const boot = /from "\.\/(profile-boot-[\w-]+\.js)"/.exec(await read('profile-boot.js'))?.[1];
+    if (!main || !boot || !(await read(main)).includes('import("./profile-boot.js")')) {
+      throw new Error('Unverified dsh launcher');
+    }
+    const source = await read(boot);
+    const controller = /\/\/#region lib\/types\/process-shutdown\.js\n[\s\S]*?\n\/\/#endregion\n/.exec(source)?.[0] ?? '';
+    const uses = source.replace(controller, '').match(/createProcessShutdown\b.*/g) ?? [];
+    if (createHash('sha256').update(controller).digest('hex') !== CONTROLLER
+      || uses.length !== 1 || uses[0] !== 'createProcessShutdown(dispose);') {
+      throw new Error('Unverified dsh shutdown implementation');
     }
     return { shutdownGrantMs: 5_000 };
   };
